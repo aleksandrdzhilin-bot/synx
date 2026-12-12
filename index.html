@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,interactive-widget=resizes-content"/>
 <title>SynX — ИИ от Gloor</title>
 <style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
 html,body{
   height:100%;
-  height:100dvh; /* Динамическая высота для мобильных браузеров */
+  height:100dvh; /* Динамическая высота для мобильных */
   margin:0;
   overflow:hidden; /* Запрет скролла всего окна */
-  overscroll-behavior:none; /* Отключает оттягивание (bounce) */
+  overscroll-behavior:none; /* Отключает оттягивание */
   position:fixed; /* Жестко фиксируем окно */
   width:100%;
 }
@@ -203,7 +203,7 @@ html.theme-switching *::after{
 .chat-item:hover .ico{opacity:.75}
 .chat-item .ico:hover{opacity:1;background:var(--panel-3);color:var(--text)}
 
-.side-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;padding-top:12px;border-top:1px solid var(--border)}
+.side-tools{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;padding-top:12px;border-top:1px solid var(--border)}
 .side-tools button{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
   padding:15px 6px;border-radius:15px;cursor:pointer;
@@ -236,7 +236,11 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;hei
 .messages::-webkit-scrollbar{width:8px}
 .messages::-webkit-scrollbar-thumb{background:var(--panel-3);border-radius:8px}
 .msg{max-width:min(760px,88%);margin:0 auto 16px;display:flex;gap:10px}
-.msg .bubble{padding:13px 16px;border-radius:16px;font-size:14.2px;line-height:1.62;word-wrap:break-word;overflow-wrap:anywhere}
+.msg .bubble{
+  padding:13px 16px;border-radius:16px;font-size:14.2px;line-height:1.62;
+  word-wrap:break-word;overflow-wrap:anywhere;
+  user-select:text;-webkit-user-select:text; /* РАЗРЕШАЕМ ВЫДЕЛЕНИЕ ТЕКСТА */
+}
 .msg.ai .bubble{background:var(--panel);border:1px solid var(--border);border-top-left-radius:6px}
 .msg.user{margin-left:auto;justify-content:flex-end}
 .msg.user .bubble{background:var(--bubble);color:#fff;border-top-right-radius:6px;
@@ -506,7 +510,6 @@ html[data-theme="light"] .modal{
     <div class="chat-list" id="chatList"></div>
 
     <div class="side-tools">
-      <button id="btnDownload" title="Скачать чат"><span class="g">⬇</span>Скачать</button>
       <button id="btnTheme" title="Тема"><span class="g">☀</span>Тема</button>
       <button id="btnSettings" title="Настройки"><span class="g">⚙</span>Ещё</button>
     </div>
@@ -532,13 +535,11 @@ html[data-theme="light"] .modal{
       <div class="composer">
         <div class="attach-row" id="attachRow"></div>
         
-        <!-- Строка ввода текста + кнопка отправить -->
         <div class="input-row">
           <textarea id="input" rows="1" placeholder="Напиши сообщение..."></textarea>
           <button class="send" id="sendBtn" title="Отправить">➤</button>
         </div>
         
-        <!-- Кнопки под строкой ввода -->
         <div class="action-row">
           <button class="icon-btn" id="btnAdd" title="Прикрепить файл">＋ Добавить</button>
           <input type="file" id="fileInput" multiple hidden
@@ -602,9 +603,6 @@ html[data-theme="light"] .modal{
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-    var KEY_PART1 = 'gsk_JmwmDNq7nlYoGJ9jKelc';
-  var KEY_PART2 = 'WGdyb3FY1gbLproPqP2HZQnWDhOB3z7R';
-  var DEFAULT_KEY = KEY_PART1 + KEY_PART2;
   var DEFAULT_MODELS = [
     'openai/gpt-oss-120b',
     'openai/gpt-oss-20b',
@@ -645,6 +643,7 @@ html[data-theme="light"] .modal{
       return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c];
     });
   }
+  
   function md(t){
     var s = esc(t);
     s = s.replace(/\\\(|\\\)|\\\[|\\\]/g, '');
@@ -661,6 +660,7 @@ html[data-theme="light"] .modal{
     s = s.replace(/\n/g, '<br>');
     return s;
   }
+  
   function nowTime(){
     var d = new Date();
     return d.toLocaleString('ru-RU', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
@@ -682,7 +682,7 @@ html[data-theme="light"] .modal{
     try {
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
     } catch (e) { state.chats = []; }
-        state.key      = localStorage.getItem(LS.key) || DEFAULT_KEY;
+    state.key      = localStorage.getItem(LS.key) || '';
     state.model    = localStorage.getItem(LS.model) || DEFAULT_MODEL;
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
     state.userName = localStorage.getItem(LS.name) || 'Александр';
@@ -1123,32 +1123,6 @@ html[data-theme="light"] .modal{
     renderAll();
   }
 
-  function downloadChat(){
-    var chat = activeChat();
-    if (!chat) return;
-    var lines = ['# ' + chat.title, '', 'SynX — ИИ от Gloor', 'Экспорт: ' + nowTime(), ''];
-    chat.messages.forEach(function(m){
-      if (m.welcome) return;
-      lines.push(m.role === 'user' ? '— — — Ты:' : '— — — SynX:');
-      lines.push(m.text || '');
-      if (m.images && m.images.length) {
-        m.images.forEach(function(u){ lines.push('[картинка] ' + u); });
-      }
-      if (m.files && m.files.length) lines.push('[файлы] ' + m.files.join(', '));
-      lines.push('');
-    });
-    var blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'synx-' + chat.title.replace(/[^\wа-яА-ЯёЁ\- ]+/g, '').trim().replace(/\s+/g, '-') + '.txt';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function(){
-      URL.revokeObjectURL(a.href);
-      a.remove();
-    }, 1200);
-  }
-
   function fillModels(list){
     var sel = $('modelSelect');
     sel.innerHTML = '';
@@ -1238,7 +1212,6 @@ html[data-theme="light"] .modal{
     fileInput.value = '';
   });
 
-  $('btnDownload').addEventListener('click', downloadChat);
   $('btnTheme').addEventListener('click', toggleTheme);
 
   function openModal(){
@@ -1272,6 +1245,29 @@ html[data-theme="light"] .modal{
   messagesEl.addEventListener('click', function(){
     if (window.innerWidth <= 860) $('sidebar').classList.remove('open');
   });
+
+  /* ---------------- ЗАЩИТА КОДА И ИНТЕРФЕЙСА ---------------- */
+  // 1. Запрещаем правую кнопку мыши везде, кроме текста сообщений
+  document.addEventListener('contextmenu', function(e) {
+    if (e.target.closest('.bubble')) {
+      return; // Разрешаем копирование текста из чата
+    }
+    e.preventDefault();
+  });
+
+  // 2. Запрещаем открывать код через F12 и Ctrl+Shift+I
+  document.onkeydown = function(e) {
+    if (e.keyCode == 123) return false; // F12
+    if (e.ctrlKey && e.shiftKey && e.keyCode == 'I'.charCodeAt(0)) return false; // Ctrl+Shift+I
+    if (e.ctrlKey && e.shiftKey && e.keyCode == 'C'.charCodeAt(0)) return false; // Ctrl+Shift+C
+    if (e.ctrlKey && e.keyCode == 'U'.charCodeAt(0)) return false; // Ctrl+U
+  };
+
+  // 3. Запрет открывать сайт внутри iframe (защита от кражи)
+  if (window.top !== window.self) {
+    window.top.location = window.self.location;
+  }
+  /* ---------------------------------------------------------- */
 
   load();
   $('btnTheme').querySelector('.g').textContent = state.theme === 'dark' ? '☀' : '🌙';
