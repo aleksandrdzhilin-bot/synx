@@ -8,11 +8,11 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
 html,body{
   height:100%;
-  height:100dvh; /* Динамическая высота для мобильных */
+  height:100dvh;
   margin:0;
-  overflow:hidden; /* Запрет скролла всего окна */
-  overscroll-behavior:none; /* Отключает оттягивание */
-  position:fixed; /* Жестко фиксируем окно */
+  overflow:hidden;
+  overscroll-behavior:none;
+  position:fixed;
   width:100%;
 }
 :root{--accent:#8b5cf6;--accent2:#4f7cff;}
@@ -239,7 +239,7 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;hei
 .msg .bubble{
   padding:13px 16px;border-radius:16px;font-size:14.2px;line-height:1.62;
   word-wrap:break-word;overflow-wrap:anywhere;
-  user-select:text;-webkit-user-select:text; /* РАЗРЕШАЕМ ВЫДЕЛЕНИЕ ТЕКСТА */
+  user-select:text;-webkit-user-select:text;
 }
 .msg.ai .bubble{background:var(--panel);border:1px solid var(--border);border-top-left-radius:6px}
 .msg.user{margin-left:auto;justify-content:flex-end}
@@ -288,7 +288,6 @@ html[data-theme="light"] .bubble pre{background:rgba(20,18,50,.07)}
 .attach-chip b{cursor:pointer;color:var(--muted);font-weight:400}
 .attach-chip b:hover{color:#ff6b6b}
 
-/* СТРОКА ВВОДА (ВО ВСЮ ШИРИНУ) */
 .input-row{
   display:flex;
   align-items:flex-end;
@@ -303,7 +302,6 @@ textarea#input{
 textarea#input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(124,77,255,.16)}
 textarea#input::placeholder{color:var(--muted)}
 
-/* РЯД КНОПОК СНИЗУ (ДОБАВИТЬ И РИСОВАТЬ) */
 .action-row{
   display:flex;
   justify-content:space-between;
@@ -524,8 +522,8 @@ html[data-theme="light"] .modal{
       </div>
       <div class="spacer"></div>
       <div class="profile">
-        <div class="avatar" id="userAvatar">А</div>
-        <div class="nm" id="userNameTop">Александр</div>
+        <div class="avatar" id="userAvatar">П</div>
+        <div class="nm" id="userNameTop">Пользователь</div>
       </div>
     </div>
 
@@ -573,7 +571,6 @@ html[data-theme="light"] .modal{
       <div class="tip">Строго по кнопке «Рисовать».</div>
     </div>
 
-    <!-- Блок выбора модели заменен на статичный -->
     <div class="field" style="opacity:.7">
       <label>Модель Groq</label>
       <input type="text" value="openai/gpt-oss-120b" disabled>
@@ -613,7 +610,7 @@ html[data-theme="light"] .modal{
     key: '',
     model: DEFAULT_MODEL,
     theme: 'dark',
-    userName: 'Александр',
+    userName: 'Пользователь',
     attachments: [],
     drawMode: false,
     busy: false,
@@ -671,9 +668,9 @@ html[data-theme="light"] .modal{
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
     } catch (e) { state.chats = []; }
     state.key      = localStorage.getItem(LS.key) || '';
-    state.model    = DEFAULT_MODEL; // Всегда фиксированная модель
+    state.model    = DEFAULT_MODEL;
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
-    state.userName = localStorage.getItem(LS.name) || 'Александр';
+    state.userName = localStorage.getItem(LS.name) || 'Пользователь';
 
     document.documentElement.setAttribute('data-theme', state.theme);
 
@@ -815,7 +812,7 @@ html[data-theme="light"] .modal{
     var chat = activeChat();
     $('chatTitle').textContent = chat ? chat.title : 'SynX';
     $('userNameTop').textContent = state.userName;
-    $('userAvatar').textContent = (state.userName || 'А').charAt(0).toUpperCase();
+    $('userAvatar').textContent = (state.userName || 'П').charAt(0).toUpperCase();
   }
 
   function renderAttachments(){
@@ -1168,7 +1165,7 @@ html[data-theme="light"] .modal{
   $('saveModal').addEventListener('click', function(){
     state.key = $('keyInput').value.trim();
     var nm = $('nameInput').value.trim();
-    state.userName = nm || 'Александр';
+    state.userName = nm || 'Пользователь';
     save();
     renderAll();
     $('modal').classList.remove('open');
@@ -1182,15 +1179,11 @@ html[data-theme="light"] .modal{
   });
 
   /* ---------------- ЗАЩИТА КОДА И ИНТЕРФЕЙСА ---------------- */
-  // 1. Запрещаем правую кнопку мыши везде, кроме текста сообщений
   document.addEventListener('contextmenu', function(e) {
-    if (e.target.closest('.bubble')) {
-      return; // Разрешаем копирование текста из чата
-    }
+    if (e.target.closest('.bubble')) return;
     e.preventDefault();
   });
 
-  // 2. Запрещаем открывать код через F12 и Ctrl+Shift+I
   document.onkeydown = function(e) {
     if (e.keyCode == 123) return false; // F12
     if (e.ctrlKey && e.shiftKey && e.keyCode == 'I'.charCodeAt(0)) return false; // Ctrl+Shift+I
@@ -1198,7 +1191,6 @@ html[data-theme="light"] .modal{
     if (e.ctrlKey && e.keyCode == 'U'.charCodeAt(0)) return false; // Ctrl+U
   };
 
-  // 3. Запрет открывать сайт внутри iframe (защита от кражи)
   if (window.top !== window.self) {
     window.top.location = window.self.location;
   }
