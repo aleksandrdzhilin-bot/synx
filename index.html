@@ -392,6 +392,21 @@ textarea#input::placeholder{color:var(--muted)}
   .msg{max-width:94%}
   .composer-wrap{padding:8px 12px 10px}
   .messages{padding:18px 12px 6px}
+  
+  /* ИСПРАВЛЕНИЕ ДЛЯ ТЕЛЕФОНОВ: Всегда показываем иконки удаления/переименования */
+  .chat-item .ico {
+    opacity: 0.6; 
+    padding: 8px; 
+    font-size: 14px; 
+    display: flex; 
+    align-items: center; 
+    justify-content: center;
+    background: var(--panel-2);
+    border-radius: 8px;
+  }
+  .chat-item.active .ico {
+    opacity: 0.9;
+  }
 }
 
 /* ========================================================
