@@ -393,7 +393,6 @@ textarea#input::placeholder{color:var(--muted)}
   .composer-wrap{padding:8px 12px 10px}
   .messages{padding:18px 12px 6px}
   
-  /* ИСПРАВЛЕНИЕ ДЛЯ ТЕЛЕФОНОВ: Всегда показываем иконки удаления/переименования */
   .chat-item .ico {
     opacity: 0.6; 
     padding: 8px; 
@@ -610,7 +609,7 @@ html[data-theme="light"] .modal{
   };
   var DEFAULT_MODEL = 'openai/gpt-oss-120b';
   
-  // ТЕПЕРЬ МЫ ИСПОЛЬЗУЕМ ТВОЙ СЕРВЕР CLOUDFLARE ВМЕСТО ПРЯМОГО ЗАПРОСА
+  // ТВОЙ СЕРВЕР CLOUDFLARE
   var PROXY_URL = 'https://synx-proxy.aleksandr-d-zhilin.workers.dev/api/chat';
 
   var state = {
@@ -931,7 +930,6 @@ html[data-theme="light"] .modal{
   }
 
   async function askGroq(chat){
-    // Ключ больше не нужен! Запрос идет через твой прокси.
     var apiMessages = [{
       role: 'system',
       content: 'Ты SynX — дружелюбный ИИ-ассистент от Gloor. Отвечай на русском языке, ' +
@@ -957,12 +955,10 @@ html[data-theme="light"] .modal{
     });
 
     try {
-      // ОТПРАВЛЯЕМ ЗАПРОС НА ТВОЙ CLOUDFLARE WORKER
       var res = await fetch(PROXY_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
-          // Заголовок Authorization больше не нужен, прокси сам его подставит
         },
         body: JSON.stringify({
           model: state.model,
