@@ -573,10 +573,11 @@ html[data-theme="light"] .modal{
       <div class="tip">Строго по кнопке «Рисовать».</div>
     </div>
 
-    <div class="field">
+    <!-- Блок выбора модели заменен на статичный -->
+    <div class="field" style="opacity:.7">
       <label>Модель Groq</label>
-      <select id="modelSelect"></select>
-      <div class="tip"><a href="#" id="refreshModels">Обновить список моделей</a></div>
+      <input type="text" value="openai/gpt-oss-120b" disabled>
+      <div class="tip">Модель зафиксирована.</div>
     </div>
 
     <div class="field">
@@ -603,16 +604,8 @@ html[data-theme="light"] .modal{
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var DEFAULT_MODELS = [
-    'openai/gpt-oss-120b',
-    'openai/gpt-oss-20b',
-    'qwen/qwen3-32b',
-    'llama-3.3-70b-versatile',
-    'llama-3.1-8b-instant'
-  ];
   var DEFAULT_MODEL = 'openai/gpt-oss-120b';
   var GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-  var GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
 
   var state = {
     chats: [],
@@ -661,11 +654,6 @@ html[data-theme="light"] .modal{
     return s;
   }
   
-  function nowTime(){
-    var d = new Date();
-    return d.toLocaleString('ru-RU', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
-  }
-
   function save(){
     try {
       localStorage.setItem(LS.chats, JSON.stringify(state.chats));
@@ -683,7 +671,7 @@ html[data-theme="light"] .modal{
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
     } catch (e) { state.chats = []; }
     state.key      = localStorage.getItem(LS.key) || '';
-    state.model    = localStorage.getItem(LS.model) || DEFAULT_MODEL;
+    state.model    = DEFAULT_MODEL; // Всегда фиксированная модель
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
     state.userName = localStorage.getItem(LS.name) || 'Александр';
 
@@ -828,7 +816,6 @@ html[data-theme="light"] .modal{
     $('chatTitle').textContent = chat ? chat.title : 'SynX';
     $('userNameTop').textContent = state.userName;
     $('userAvatar').textContent = (state.userName || 'А').charAt(0).toUpperCase();
-    $('modelSelect').value = state.model;
   }
 
   function renderAttachments(){
@@ -1123,52 +1110,6 @@ html[data-theme="light"] .modal{
     renderAll();
   }
 
-  function fillModels(list){
-    var sel = $('modelSelect');
-    sel.innerHTML = '';
-    (list && list.length ? list : DEFAULT_MODELS).forEach(function(m){
-      var o = document.createElement('option');
-      o.value = m;
-      o.textContent = m;
-      sel.appendChild(o);
-    });
-    var exists = Array.prototype.some.call(sel.options, function(o){ return o.value === state.model; });
-    if (!exists) {
-      var opt = document.createElement('option');
-      opt.value = state.model;
-      opt.textContent = state.model;
-      sel.appendChild(opt);
-    }
-    sel.value = state.model;
-  }
-
-  async function refreshModels(){
-    if (!state.key) {
-      alert('Сначала вставь ключ Groq — без него список моделей не загрузить.');
-      return;
-    }
-    try {
-      var res = await fetch(GROQ_MODELS_URL, {
-        headers: { 'Authorization': 'Bearer ' + state.key }
-      });
-      if (!res.ok) {
-        alert('Не удалось получить список моделей (код ' + res.status + '). Оставляю стандартный набор.');
-        return;
-      }
-      var data = await res.json();
-      var ids = (data.data || [])
-        .map(function(m){ return m.id; })
-        .filter(function(id){ return id && !/whisper|tts|guard|embed/i.test(id); })
-        .sort();
-      if (ids.length) {
-        fillModels(ids);
-        alert('Загружено моделей: ' + ids.length + '. Выбери нужную и сохрани.');
-      }
-    } catch (e) {
-      alert('Не удалось связаться с Groq. Проверь интернет и ключ.');
-    }
-  }
-
   function toggleTheme(){
     document.documentElement.classList.add('theme-switching');
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -1217,7 +1158,6 @@ html[data-theme="light"] .modal{
   function openModal(){
     $('keyInput').value = state.key;
     $('nameInput').value = state.userName;
-    fillModels(DEFAULT_MODELS);
     $('modal').classList.add('open');
   }
   $('btnSettings').addEventListener('click', openModal);
@@ -1227,16 +1167,11 @@ html[data-theme="light"] .modal{
   });
   $('saveModal').addEventListener('click', function(){
     state.key = $('keyInput').value.trim();
-    state.model = $('modelSelect').value || DEFAULT_MODEL;
     var nm = $('nameInput').value.trim();
     state.userName = nm || 'Александр';
     save();
     renderAll();
     $('modal').classList.remove('open');
-  });
-  $('refreshModels').addEventListener('click', function(e){
-    e.preventDefault();
-    refreshModels();
   });
 
   $('burger').addEventListener('click', function(){
@@ -1271,7 +1206,6 @@ html[data-theme="light"] .modal{
 
   load();
   $('btnTheme').querySelector('.g').textContent = state.theme === 'dark' ? '☀' : '🌙';
-  fillModels(DEFAULT_MODELS);
   renderAll();
 })();
 </script>
