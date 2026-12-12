@@ -688,7 +688,7 @@ html[data-theme="light"] .modal{
     try {
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
     } catch (e) { state.chats = []; }
-    state.key      = localStorage.getItem(LS.key) || '';
+        state.key      = localStorage.getItem(LS.key) || DEFAULT_KEY;
     state.model    = localStorage.getItem(LS.model) || DEFAULT_MODEL;
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
     state.userName = localStorage.getItem(LS.name) || 'Александр';
