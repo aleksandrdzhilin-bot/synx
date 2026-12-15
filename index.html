@@ -560,21 +560,22 @@ html[data-theme="light"] .modal{
 <div class="modal" id="modal">
   <div class="modal-box">
     <h3>Настройки</h3>
-    <div class="note">Настройки приложения.</div>
+    <div class="note">Локальная Llama работает прямо в браузере/приложении без ключей и серверов.</div>
 
-    <div class="field" style="opacity:.7">
-      <label>Источник ИИ</label>
-      <input type="text" value="AI Horde (через твой прокси)" disabled>
-    </div>
-
-    <div class="field" style="opacity:.7">
-      <label>Модель</label>
-      <input type="text" value="koboldcpp/Meta-Llama-3.1-8B-Instruct" disabled>
+    <div class="field">
+      <label>Модель Llama (WebGPU)</label>
+      <select id="llamaModelSelect">
+        <option value="Llama-3.2-1B-Instruct-q4f32_1-MLC">Llama 3.2 1B (лёгкая, ~1 ГБ)</option>
+        <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Llama 3.2 3B (средняя, ~2 ГБ)</option>
+        <option value="Llama-3.1-8B-Instruct-q4f32_1-MLC">Llama 3.1 8B (мощная, ~4.5 ГБ)</option>
+      </select>
+      <div class="tip">При первом запуске модель скачивается и кэшируется на устройстве.</div>
     </div>
 
     <div class="field" style="opacity:.7">
       <label>Генерация картинок</label>
       <input type="text" value="Pollinations (Кулдаун 45 сек)" disabled>
+      <div class="tip">Картинки всё ещё используют бесплатный Pollinations.</div>
     </div>
 
     <div class="field">
@@ -597,17 +598,18 @@ html[data-theme="light"] .modal{
   var LS = {
     chats: 'synx_chats_v1',
     theme: 'synx_theme',
-    name:  'synx_user_name'
+    name:  'synx_user_name',
+    llamaModel: 'synx_llama_model'
   };
-  var DEFAULT_MODEL = 'koboldcpp/Meta-Llama-3.1-8B-Instruct';
 
-  // ТВОЙ ВОРКЕР CLOUDFLARE (с перенаправлением на AI Horde)
-  var PROXY_URL = 'https://wandering-haze-ed3b.aleksandr-d-zhilin.workers.dev/';
+  var DEFAULT_LLAMA_MODEL = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+  var llamaEngine = null;
+  var llamaEngineModel = null;
 
   var state = {
     chats: [],
     activeId: null,
-    model: DEFAULT_MODEL,
+    model: DEFAULT_LLAMA_MODEL,
     theme: 'dark',
     userName: 'Пользователь',
     attachments: [],
@@ -658,6 +660,7 @@ html[data-theme="light"] .modal{
     }
     localStorage.setItem(LS.theme, state.theme);
     localStorage.setItem(LS.name, state.userName);
+    localStorage.setItem(LS.llamaModel, state.model);
   }
 
   function load(){
@@ -667,6 +670,7 @@ html[data-theme="light"] .modal{
     
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
     state.userName = localStorage.getItem(LS.name) || 'Пользователь';
+    state.model    = localStorage.getItem(LS.llamaModel) || DEFAULT_LLAMA_MODEL;
 
     document.documentElement.setAttribute('data-theme', state.theme);
 
@@ -679,7 +683,8 @@ html[data-theme="light"] .modal{
 
   function welcomeText(){
     return '**Привет! Я SynX** — ИИ от Gloor.\n\n' +
-      'Могу ответить на вопрос, помочь с текстом или кодом. А если хочешь картинку — нажми кнопку **🎨 Рисовать** и напиши запрос.\n\n' +
+      'Сейчас я работаю на локальной модели **Llama** прямо в твоём устройстве — без ключей и сторонних серверов.\n\n' +
+      'При первом сообщении скачается модель (~1–2 ГБ). А если хочешь картинку — нажми кнопку **🎨 Рисовать**.\n\n' +
       'Канал создателя: [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or)';
   }
 
@@ -764,7 +769,7 @@ html[data-theme="light"] .modal{
         card.innerHTML =
           '<div class="orb"></div>' +
           '<h2>SynX</h2>' +
-          '<p>ИИ от Gloor</p>' +
+          '<p>ИИ от Gloor · Llama локально</p>' +
           '<a href="https://www.youtube.com/@Glo_or" target="_blank" rel="noopener">youtube.com/@Glo_or</a>';
         messagesEl.appendChild(card);
         return;
@@ -917,55 +922,31 @@ html[data-theme="light"] .modal{
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
       'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Я работаю на бесплатной нейросети AI Horde через собственный сервер. ' +
+      'Чат работает на локальной модели **Llama** прямо в устройстве (WebGPU), без API-ключей. ' +
       'А ещё я умею рисовать картинки — просто напиши «нарисуй …».';
   }
 
-  async function tryChatCompletion(url, model, messages){
-    var ctrl = new AbortController();
-    var timer = setTimeout(function(){ ctrl.abort(); }, 90000);
-    try {
-      var res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: model,
-          messages: messages,
-          temperature: 0.7,
-          max_tokens: 2048
-        }),
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
-
-      if (!res.ok) {
-        var txt = '';
-        try { txt = await res.text(); } catch (e) {}
-        return { ok: false, error: 'HTTP ' + res.status + (txt ? ' — ' + txt.slice(0, 160) : '') };
-      }
-
-      var data = await res.json();
-      var reply = data && data.choices && data.choices[0] &&
-                  data.choices[0].message && data.choices[0].message.content;
-
-      if (Array.isArray(reply)) {
-        reply = reply.map(function(p){
-          return (typeof p === 'string') ? p : (p && p.text ? p.text : '');
-        }).join('');
-      }
-
-      if (!reply) return { ok: false, error: 'модель вернула пустой ответ' };
-      return { ok: true, text: reply };
-    } catch (e) {
-      clearTimeout(timer);
-      return {
-        ok: false,
-        error: (e.name === 'AbortError') ? 'таймаут 90 сек' : (e.message || 'ошибка сети')
-      };
+  async function askLlama(chat, thinkingMsg){
+    if (!navigator.gpu) {
+      throw new Error('WebGPU не поддерживается этим браузером/устройством. Открой SynX в Chrome или Edge (на ПК или Android).');
     }
-  }
 
-  async function askGroq(chat){
+    var webllm = await import("https://esm.run/@mlc-ai/web-llm");
+
+    if (!llamaEngine || llamaEngineModel !== state.model) {
+      thinkingMsg.text = '⏳ Загружаю локальную Llama (' + state.model + ')...';
+      renderMessages();
+
+      llamaEngine = await webllm.CreateMLCEngine(state.model, {
+        initProgressCallback: function(report){
+          var pct = report && typeof report.progress === 'number' ? Math.round(report.progress * 100) : null;
+          thinkingMsg.text = '⏳ Загрузка Llama: ' + (pct !== null ? pct + '%' : (report && report.text ? report.text : '...'));
+          renderMessages();
+        }
+      });
+      llamaEngineModel = state.model;
+    }
+
     var apiMessages = [{
       role: 'system',
       content: 'Ты SynX — дружелюбный ИИ-ассистент от Gloor. Отвечай на русском языке, ' +
@@ -981,6 +962,7 @@ html[data-theme="light"] .modal{
       if (m.welcome) return;
       if (m.text === '…') return;
       if (m.error) return;
+      if (m.role === 'assistant' && m.text && m.text.indexOf('⏳') === 0) return;
       var content = m.text || '';
       if (m.extraContext) content = (content ? content + '\n\n' : '') + m.extraContext;
       if (m.files && m.files.length) {
@@ -990,15 +972,20 @@ html[data-theme="light"] .modal{
       apiMessages.push({ role: m.role, content: content });
     });
 
-    var r1 = await tryChatCompletion(PROXY_URL, state.model, apiMessages);
-    if (r1.ok) return { text: r1.text };
+    thinkingMsg.text = '🧠 Llama думает...';
+    renderMessages();
 
-    return {
-      text: '⚠️ Не удалось получить ответ от AI Horde.\n' +
-            'Причина: ' + r1.error + '\n' +
-            'Попробуй ещё раз через 20–30 секунд.',
-      error: true
-    };
+    var reply = await llamaEngine.chat.completions.create({
+      messages: apiMessages,
+      temperature: 0.7,
+      max_tokens: 1024
+    });
+
+    var text = reply && reply.choices && reply.choices[0] &&
+               reply.choices[0].message && reply.choices[0].message.content;
+
+    if (!text) throw new Error('Llama вернула пустой ответ.');
+    return text;
   }
 
   async function send(){
@@ -1099,9 +1086,14 @@ html[data-theme="light"] .modal{
     chat.messages.push(thinking);
     renderAll();
 
-    var result = await askGroq(chat);
-    thinking.text = result.text;
-    if (result.error) thinking.error = true;
+    try {
+      var answer = await askLlama(chat, thinking);
+      thinking.text = answer;
+      if (thinking.error) delete thinking.error;
+    } catch (e) {
+      thinking.text = '⚠️ ' + (e.message || 'Не удалось запустить Llama.');
+      thinking.error = true;
+    }
 
     finishSend(chat);
   }
@@ -1160,6 +1152,7 @@ html[data-theme="light"] .modal{
 
   function openModal(){
     $('nameInput').value = state.userName;
+    $('llamaModelSelect').value = state.model;
     $('modal').classList.add('open');
   }
   $('btnSettings').addEventListener('click', openModal);
@@ -1170,6 +1163,12 @@ html[data-theme="light"] .modal{
   $('saveModal').addEventListener('click', function(){
     var nm = $('nameInput').value.trim();
     state.userName = nm || 'Пользователь';
+    var newModel = $('llamaModelSelect').value || DEFAULT_LLAMA_MODEL;
+    if (newModel !== state.model) {
+      state.model = newModel;
+      llamaEngine = null;
+      llamaEngineModel = null;
+    }
     save();
     renderAll();
     $('modal').classList.remove('open');
