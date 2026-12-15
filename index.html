@@ -164,7 +164,6 @@ html.theme-switching *::after{
 }
 .brand{display:flex;align-items:center;gap:11px;padding:2px 4px 6px}
 
-/* ИКОНКА В САЙДБАРЕ */
 .orb{
   width:40px;height:40px;border-radius:50%;flex:none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23000000'/%3E%3Ctext x='40' y='50' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='75' fill='%23ffffff'%3ES%3C/text%3E%3Ctext x='60' y='65' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='75' fill='url(%23g)'%3EX%3C/text%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23c400ff'/%3E%3Cstop offset='100%25' stop-color='%2300d4ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3C/svg%3E");
@@ -231,7 +230,6 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;hei
   background:var(--bubble);color:#fff;font-size:13px;font-weight:700;box-shadow:0 0 16px rgba(124,77,255,.5)}
 .profile .nm{font-size:12.5px;font-weight:600}
 
-/* ЗДЕСЬ ПРОИСХОДИТ СКРОЛЛ */
 .messages{flex:1;overflow-y:auto;overscroll-behavior-y:contain;padding:26px 22px 10px;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;}
 .messages::-webkit-scrollbar{width:8px}
 .messages::-webkit-scrollbar-thumb{background:var(--panel-3);border-radius:8px}
@@ -247,7 +245,6 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;hei
   box-shadow:0 10px 30px rgba(90,70,220,.35)}
 .msg .who{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px}
 
-/* АВАТАРКА В ЧАТЕ */
 .msg.ai .who{
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23000000'/%3E%3Ctext x='40' y='50' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='75' fill='%23ffffff'%3ES%3C/text%3E%3Ctext x='60' y='65' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='75' fill='url(%23g)'%3EX%3C/text%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23c400ff'/%3E%3Cstop offset='100%25' stop-color='%2300d4ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3C/svg%3E");
   background-size: cover;
@@ -361,7 +358,6 @@ textarea#input::placeholder{color:var(--muted)}
 .send:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .hint{text-align:center;font-size:11px;color:var(--muted);padding:8px 0 0}
 
-/* ---------- MODAL ---------- */
 .modal{position:fixed;inset:0;background:rgba(4,3,14,.62);backdrop-filter:blur(6px);
   display:none;align-items:center;justify-content:center;padding:20px;z-index:60}
 .modal.open{display:flex}
@@ -393,7 +389,6 @@ textarea#input::placeholder{color:var(--muted)}
   .composer-wrap{padding:8px 12px 10px}
   .messages{padding:18px 12px 6px}
   
-  /* ИСПРАВЛЕНИЕ ДЛЯ ТЕЛЕФОНОВ: Всегда показываем иконки удаления/переименования */
   .chat-item .ico {
     opacity: 0.6; 
     padding: 8px; 
@@ -408,10 +403,6 @@ textarea#input::placeholder{color:var(--muted)}
     opacity: 0.9;
   }
 }
-
-/* ========================================================
-   ---------- LIGHT THEME POLISH ----------
-   ======================================================== */
 
 html[data-theme="light"] .sidebar{box-shadow:8px 0 32px rgba(90,80,180,.10);}
 html[data-theme="light"] .topbar{box-shadow:0 4px 20px rgba(90,80,180,.08);}
@@ -457,7 +448,6 @@ html[data-theme="light"] .chat-item.active{
 html[data-theme="light"] .new-chat:hover{
   box-shadow:0 6px 20px rgba(124,77,255,.20);
 }
-
 html[data-theme="light"] .bg-orbs .o1{
   background:radial-gradient(circle at 40% 40%,#ff7eb8 0%,#ff9ecb 45%,rgba(255,126,184,0) 72%);
 }
@@ -470,7 +460,6 @@ html[data-theme="light"] .bg-orbs .o3{
 html[data-theme="light"] .bg-orbs .o4{
   background:radial-gradient(circle at 50% 50%,#ff7eb8 0%,#ffa8d3 45%,rgba(255,126,184,0) 72%);
 }
-
 html[data-theme="light"] .bg-orbs .sp{
   background:#0e0d1e;
   box-shadow:0 0 10px 2px rgba(15,12,40,.60);
@@ -483,7 +472,6 @@ html[data-theme="light"] .bg-orbs .sp.blue{
   background:#060e20;
   box-shadow:0 0 12px 3px rgba(20,40,110,.60);
 }
-
 html[data-theme="light"] .modal{
   background:rgba(50,40,110,.30);
   backdrop-filter:blur(8px);
@@ -576,20 +564,17 @@ html[data-theme="light"] .modal{
 
     <div class="field" style="opacity:.7">
       <label>Источник ИИ</label>
-      <input type="text" value="KeylessAI (без ключей)" disabled>
-      <div class="tip">Резервный источник: Pollinations Text API</div>
+      <input type="text" value="Собственный прокси (без ключей)" disabled>
     </div>
 
     <div class="field" style="opacity:.7">
       <label>Модель</label>
-      <input type="text" value="auto" disabled>
-      <div class="tip">Выбирается автоматически</div>
+      <input type="text" value="openai (через Pollinations)" disabled>
     </div>
 
     <div class="field" style="opacity:.7">
       <label>Генерация картинок</label>
       <input type="text" value="Pollinations (Кулдаун 45 сек)" disabled>
-      <div class="tip">Строго по кнопке «Рисовать».</div>
     </div>
 
     <div class="field">
@@ -614,12 +599,10 @@ html[data-theme="light"] .modal{
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var DEFAULT_MODEL = 'auto';
+  var DEFAULT_MODEL = 'openai';
 
-  // ГЛАВНЫЙ ИСТОЧНИК: KeylessAI (OpenAI-совместимый, без ключей)
-  var PROXY_URL = 'https://keylessai.thryx.workers.dev/v1/chat/completions';
-  // РЕЗЕРВ: Pollinations Text API (тоже без ключей)
-  var FALLBACK_URL = 'https://text.pollinations.ai/openai';
+  // ТВОЙ НОВЫЙ ВОРКЕР CLOUDFLARE
+  var PROXY_URL = 'https://wandering-haze-ed3b.aleksandr-d-zhilin.workers.dev/';
 
   var state = {
     chats: [],
@@ -934,11 +917,10 @@ html[data-theme="light"] .modal{
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
       'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Я работаю на бесплатных нейросетевых моделях без API-ключей. ' +
+      'Я работаю на бесплатной нейросети через собственный сервер без ключей. ' +
       'А ещё я умею рисовать картинки — просто напиши «нарисуй …».';
   }
 
-  // Универсальная отправка запроса к любому OpenAI-совместимому API
   async function tryChatCompletion(url, model, messages){
     var ctrl = new AbortController();
     var timer = setTimeout(function(){ ctrl.abort(); }, 60000);
@@ -1008,19 +990,13 @@ html[data-theme="light"] .modal{
       apiMessages.push({ role: m.role, content: content });
     });
 
-    // Попытка 1: KeylessAI
-    var r1 = await tryChatCompletion(PROXY_URL, 'auto', apiMessages);
+    var r1 = await tryChatCompletion(PROXY_URL, state.model, apiMessages);
     if (r1.ok) return { text: r1.text };
 
-    // Попытка 2: Pollinations Text API (резерв)
-    var r2 = await tryChatCompletion(FALLBACK_URL, 'openai', apiMessages);
-    if (r2.ok) return { text: r2.text };
-
     return {
-      text: '⚠️ Не удалось получить ответ.\n' +
-            'KeylessAI: ' + r1.error + '\n' +
-            'Резерв: ' + r2.error + '\n' +
-            'Проверь интернет / VPN и попробуй ещё раз.',
+      text: '⚠️ Не удалось получить ответ от сервера.\n' +
+            'Причина: ' + r1.error + '\n' +
+            'Проверь VPN / интернет и попробуй ещё раз.',
       error: true
     };
   }
