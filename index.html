@@ -393,6 +393,7 @@ textarea#input::placeholder{color:var(--muted)}
   .composer-wrap{padding:8px 12px 10px}
   .messages{padding:18px 12px 6px}
   
+  /* ИСПРАВЛЕНИЕ ДЛЯ ТЕЛЕФОНОВ: Всегда показываем иконки удаления/переименования */
   .chat-item .ico {
     opacity: 0.6; 
     padding: 8px; 
@@ -574,15 +575,21 @@ html[data-theme="light"] .modal{
     <div class="note">Настройки приложения.</div>
 
     <div class="field" style="opacity:.7">
-      <label>Генерация картинок</label>
-      <input type="text" value="Pollinations (Кулдаун 45 сек)" disabled>
-      <div class="tip">Строго по кнопке «Рисовать».</div>
+      <label>Источник ИИ</label>
+      <input type="text" value="KeylessAI (без ключей)" disabled>
+      <div class="tip">Резервный источник: Pollinations Text API</div>
     </div>
 
     <div class="field" style="opacity:.7">
-      <label>Модель Groq</label>
-      <input type="text" value="openai/gpt-oss-120b" disabled>
-      <div class="tip">Модель зафиксирована.</div>
+      <label>Модель</label>
+      <input type="text" value="auto" disabled>
+      <div class="tip">Выбирается автоматически</div>
+    </div>
+
+    <div class="field" style="opacity:.7">
+      <label>Генерация картинок</label>
+      <input type="text" value="Pollinations (Кулдаун 45 сек)" disabled>
+      <div class="tip">Строго по кнопке «Рисовать».</div>
     </div>
 
     <div class="field">
@@ -607,10 +614,12 @@ html[data-theme="light"] .modal{
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var DEFAULT_MODEL = 'openai/gpt-oss-120b';
-  
-  // ТВОЙ СЕРВЕР CLOUDFLARE
-  var PROXY_URL = 'https://synx-proxy.aleksandr-d-zhilin.workers.dev/api/chat';
+  var DEFAULT_MODEL = 'auto';
+
+  // ГЛАВНЫЙ ИСТОЧНИК: KeylessAI (OpenAI-совместимый, без ключей)
+  var PROXY_URL = 'https://keylessai.thryx.workers.dev/v1/chat/completions';
+  // РЕЗЕРВ: Pollinations Text API (тоже без ключей)
+  var FALLBACK_URL = 'https://text.pollinations.ai/openai';
 
   var state = {
     chats: [],
@@ -925,8 +934,53 @@ html[data-theme="light"] .modal{
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
       'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Я работаю на моделях Groq, умею отвечать на вопросы, помогать с текстом и кодом, ' +
-      'а ещё рисовать картинки — просто напиши «нарисуй …».';
+      'Я работаю на бесплатных нейросетевых моделях без API-ключей. ' +
+      'А ещё я умею рисовать картинки — просто напиши «нарисуй …».';
+  }
+
+  // Универсальная отправка запроса к любому OpenAI-совместимому API
+  async function tryChatCompletion(url, model, messages){
+    var ctrl = new AbortController();
+    var timer = setTimeout(function(){ ctrl.abort(); }, 60000);
+    try {
+      var res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: model,
+          messages: messages,
+          temperature: 0.7,
+          max_tokens: 2048
+        }),
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+
+      if (!res.ok) {
+        var txt = '';
+        try { txt = await res.text(); } catch (e) {}
+        return { ok: false, error: 'HTTP ' + res.status + (txt ? ' — ' + txt.slice(0, 120) : '') };
+      }
+
+      var data = await res.json();
+      var reply = data && data.choices && data.choices[0] &&
+                  data.choices[0].message && data.choices[0].message.content;
+
+      if (Array.isArray(reply)) {
+        reply = reply.map(function(p){
+          return (typeof p === 'string') ? p : (p && p.text ? p.text : '');
+        }).join('');
+      }
+
+      if (!reply) return { ok: false, error: 'модель вернула пустой ответ' };
+      return { ok: true, text: reply };
+    } catch (e) {
+      clearTimeout(timer);
+      return {
+        ok: false,
+        error: (e.name === 'AbortError') ? 'таймаут 60 сек' : (e.message || 'ошибка сети')
+      };
+    }
   }
 
   async function askGroq(chat){
@@ -954,40 +1008,21 @@ html[data-theme="light"] .modal{
       apiMessages.push({ role: m.role, content: content });
     });
 
-    try {
-      var res = await fetch(PROXY_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: state.model,
-          messages: apiMessages,
-          temperature: 0.7,
-          max_tokens: 2048
-        })
-      });
+    // Попытка 1: KeylessAI
+    var r1 = await tryChatCompletion(PROXY_URL, 'auto', apiMessages);
+    if (r1.ok) return { text: r1.text };
 
-      if (!res.ok) {
-        var msg = 'HTTP ' + res.status;
-        try {
-          var j = await res.json();
-          if (j && j.error && j.error.message) msg = j.error.message;
-        } catch (e) {}
-        return { text: '⚠️ Ошибка сервера: ' + msg, error: true };
-      }
+    // Попытка 2: Pollinations Text API (резерв)
+    var r2 = await tryChatCompletion(FALLBACK_URL, 'openai', apiMessages);
+    if (r2.ok) return { text: r2.text };
 
-      var data = await res.json();
-      var reply = data && data.choices && data.choices[0] &&
-                  data.choices[0].message && data.choices[0].message.content;
-      if (!reply) return { text: '⚠️ Модель вернула пустой ответ.', error: true };
-      return { text: reply };
-    } catch (e) {
-      return {
-        text: '⚠️ Не удалось связаться с сервером. Проверь интернет. (' + e.message + ')',
-        error: true
-      };
-    }
+    return {
+      text: '⚠️ Не удалось получить ответ.\n' +
+            'KeylessAI: ' + r1.error + '\n' +
+            'Резерв: ' + r2.error + '\n' +
+            'Проверь интернет / VPN и попробуй ещё раз.',
+      error: true
+    };
   }
 
   async function send(){
