@@ -564,12 +564,12 @@ html[data-theme="light"] .modal{
 
     <div class="field" style="opacity:.7">
       <label>Источник ИИ</label>
-      <input type="text" value="Собственный прокси (без ключей)" disabled>
+      <input type="text" value="AI Horde (через твой прокси)" disabled>
     </div>
 
     <div class="field" style="opacity:.7">
       <label>Модель</label>
-      <input type="text" value="openai (через Pollinations)" disabled>
+      <input type="text" value="koboldcpp/Meta-Llama-3.1-8B-Instruct" disabled>
     </div>
 
     <div class="field" style="opacity:.7">
@@ -599,9 +599,9 @@ html[data-theme="light"] .modal{
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var DEFAULT_MODEL = 'openai';
+  var DEFAULT_MODEL = 'koboldcpp/Meta-Llama-3.1-8B-Instruct';
 
-  // ТВОЙ НОВЫЙ ВОРКЕР CLOUDFLARE
+  // ТВОЙ ВОРКЕР CLOUDFLARE (с перенаправлением на AI Horde)
   var PROXY_URL = 'https://wandering-haze-ed3b.aleksandr-d-zhilin.workers.dev/';
 
   var state = {
@@ -917,13 +917,13 @@ html[data-theme="light"] .modal{
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
       'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Я работаю на бесплатной нейросети через собственный сервер без ключей. ' +
+      'Я работаю на бесплатной нейросети AI Horde через собственный сервер. ' +
       'А ещё я умею рисовать картинки — просто напиши «нарисуй …».';
   }
 
   async function tryChatCompletion(url, model, messages){
     var ctrl = new AbortController();
-    var timer = setTimeout(function(){ ctrl.abort(); }, 60000);
+    var timer = setTimeout(function(){ ctrl.abort(); }, 90000);
     try {
       var res = await fetch(url, {
         method: 'POST',
@@ -941,7 +941,7 @@ html[data-theme="light"] .modal{
       if (!res.ok) {
         var txt = '';
         try { txt = await res.text(); } catch (e) {}
-        return { ok: false, error: 'HTTP ' + res.status + (txt ? ' — ' + txt.slice(0, 120) : '') };
+        return { ok: false, error: 'HTTP ' + res.status + (txt ? ' — ' + txt.slice(0, 160) : '') };
       }
 
       var data = await res.json();
@@ -960,7 +960,7 @@ html[data-theme="light"] .modal{
       clearTimeout(timer);
       return {
         ok: false,
-        error: (e.name === 'AbortError') ? 'таймаут 60 сек' : (e.message || 'ошибка сети')
+        error: (e.name === 'AbortError') ? 'таймаут 90 сек' : (e.message || 'ошибка сети')
       };
     }
   }
@@ -994,9 +994,9 @@ html[data-theme="light"] .modal{
     if (r1.ok) return { text: r1.text };
 
     return {
-      text: '⚠️ Не удалось получить ответ от сервера.\n' +
+      text: '⚠️ Не удалось получить ответ от AI Horde.\n' +
             'Причина: ' + r1.error + '\n' +
-            'Проверь VPN / интернет и попробуй ещё раз.',
+            'Попробуй ещё раз через 20–30 секунд.',
       error: true
     };
   }
