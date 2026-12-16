@@ -566,12 +566,6 @@ html[data-theme="light"] .modal{
       <label>Модель</label>
       <select id="modelSelect">
         <option value="openai/gpt-oss-120b">GPT OSS 120B</option>
-        <!-- Остальные модели скрыты визуально, но оставлены в коде:
-        <option value="auto">Авто (выбор провайдера)</option>
-        <option value="llama-3.3-70b-versatile">Llama 3.3 70B (Groq)</option>
-        <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-        <option value="nvidia/nemotron-3-nano-30b-a3b">Nemotron 3 Nano 30B (NVIDIA)</option>
-        -->
       </select>
       <div class="tip">Модель зафиксирована: GPT OSS 120B.</div>
     </div>
@@ -601,16 +595,15 @@ html[data-theme="light"] .modal{
   var MAX_CHATS = 20;
   var LS = {
     chats: 'synx_chats_v1',
-    model: 'synx_g4f_model',
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var DEFAULT_MODEL = 'openai/gpt-oss-120b';
+  var FIXED_MODEL = 'openai/gpt-oss-120b';
 
   var state = {
     chats: [],
     activeId: null,
-    model: DEFAULT_MODEL,
+    model: FIXED_MODEL,
     theme: 'dark',
     userName: 'Пользователь',
     attachments: [],
@@ -659,7 +652,6 @@ html[data-theme="light"] .modal{
     } catch (e) {
       console.warn('Не удалось сохранить чаты', e);
     }
-    localStorage.setItem(LS.model, state.model);
     localStorage.setItem(LS.theme, state.theme);
     localStorage.setItem(LS.name, state.userName);
   }
@@ -669,8 +661,7 @@ html[data-theme="light"] .modal{
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
     } catch (e) { state.chats = []; }
     
-    // Визуально и логически зафиксирована только одна модель
-    state.model    = DEFAULT_MODEL;
+    state.model    = FIXED_MODEL;
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
     state.userName = localStorage.getItem(LS.name) || 'Пользователь';
 
@@ -816,7 +807,7 @@ html[data-theme="light"] .modal{
     $('chatTitle').textContent = chat ? chat.title : 'SynX';
     $('userNameTop').textContent = state.userName;
     $('userAvatar').textContent = (state.userName || 'П').charAt(0).toUpperCase();
-    $('modelSelect').value = state.model;
+    $('modelSelect').value = FIXED_MODEL;
   }
 
   function renderAttachments(){
@@ -966,7 +957,7 @@ html[data-theme="light"] .modal{
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: state.model,
+          model: FIXED_MODEL,
           messages: apiMessages,
           temperature: 0.7,
           max_tokens: 2048
@@ -1164,7 +1155,7 @@ html[data-theme="light"] .modal{
 
   function openModal(){
     $('nameInput').value = state.userName;
-    $('modelSelect').value = state.model;
+    $('modelSelect').value = FIXED_MODEL;
     $('modal').classList.add('open');
   }
   $('btnSettings').addEventListener('click', openModal);
@@ -1175,8 +1166,7 @@ html[data-theme="light"] .modal{
   $('saveModal').addEventListener('click', function(){
     var nm = $('nameInput').value.trim();
     state.userName = nm || 'Пользователь';
-    // Модель зафиксирована, но значение из select остаётся на случай возврата списка
-    state.model = $('modelSelect').value || DEFAULT_MODEL;
+    state.model = FIXED_MODEL;
     save();
     renderAll();
     $('modal').classList.remove('open');
