@@ -563,11 +563,14 @@ html[data-theme="light"] .modal{
     <div class="note">Текстовый ИИ работает через GPT4Free (g4f.space) — без API-ключей и регистрации.</div>
 
     <div class="field">
-      <label>Модель</label>
+      <label>Модель (g4f.space)</label>
       <select id="modelSelect">
-        <option value="openai/gpt-oss-120b">GPT OSS 120B</option>
+        <option value="auto">Авто (выбор провайдера)</option>
+        <option value="llama-3.3-70b-versatile">Llama 3.3 70B (Groq)</option>
+        <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+        <option value="nvidia/nemotron-3-nano-30b-a3b">Nemotron 3 Nano 30B (NVIDIA)</option>
       </select>
-      <div class="tip">Модель зафиксирована: GPT OSS 120B.</div>
+      <div class="tip">Если модель не отвечает, попробуйте другую или «Авто».</div>
     </div>
 
     <div class="field" style="opacity:.7">
@@ -595,15 +598,16 @@ html[data-theme="light"] .modal{
   var MAX_CHATS = 20;
   var LS = {
     chats: 'synx_chats_v1',
+    model: 'synx_g4f_model',
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var FIXED_MODEL = 'openai/gpt-oss-120b';
+  var DEFAULT_MODEL = 'auto';
 
   var state = {
     chats: [],
     activeId: null,
-    model: FIXED_MODEL,
+    model: DEFAULT_MODEL,
     theme: 'dark',
     userName: 'Пользователь',
     attachments: [],
@@ -652,6 +656,7 @@ html[data-theme="light"] .modal{
     } catch (e) {
       console.warn('Не удалось сохранить чаты', e);
     }
+    localStorage.setItem(LS.model, state.model);
     localStorage.setItem(LS.theme, state.theme);
     localStorage.setItem(LS.name, state.userName);
   }
@@ -661,7 +666,7 @@ html[data-theme="light"] .modal{
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
     } catch (e) { state.chats = []; }
     
-    state.model    = FIXED_MODEL;
+    state.model    = localStorage.getItem(LS.model) || DEFAULT_MODEL;
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
     state.userName = localStorage.getItem(LS.name) || 'Пользователь';
 
@@ -676,7 +681,7 @@ html[data-theme="light"] .modal{
 
   function welcomeText(){
     return '**Привет! Я SynX** — ИИ от Gloor.\n\n' +
-      'Теперь я работаю через **GPT4Free (g4f.space)** на модели **GPT OSS 120B** — бесплатно, без API-ключей и регистрации.\n\n' +
+      'Теперь я работаю через **GPT4Free (g4f.space)** — бесплатно, без API-ключей и регистрации.\n\n' +
       'А если хочешь картинку — нажми кнопку **🎨 Рисовать** и напиши запрос.\n\n' +
       'Канал создателя: [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or)';
   }
@@ -807,7 +812,7 @@ html[data-theme="light"] .modal{
     $('chatTitle').textContent = chat ? chat.title : 'SynX';
     $('userNameTop').textContent = state.userName;
     $('userAvatar').textContent = (state.userName || 'П').charAt(0).toUpperCase();
-    $('modelSelect').value = FIXED_MODEL;
+    $('modelSelect').value = state.model;
   }
 
   function renderAttachments(){
@@ -916,7 +921,7 @@ html[data-theme="light"] .modal{
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
       'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Чат работает через бесплатный GPT4Free (g4f.space) на модели GPT OSS 120B — без API-ключей. ' +
+      'Чат работает через бесплатный GPT4Free (g4f.space) — без API-ключей и регистрации. ' +
       'А ещё я умею рисовать картинки — просто напиши «нарисуй …».';
   }
 
@@ -957,7 +962,7 @@ html[data-theme="light"] .modal{
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: FIXED_MODEL,
+          model: state.model,
           messages: apiMessages,
           temperature: 0.7,
           max_tokens: 2048
@@ -1155,7 +1160,7 @@ html[data-theme="light"] .modal{
 
   function openModal(){
     $('nameInput').value = state.userName;
-    $('modelSelect').value = FIXED_MODEL;
+    $('modelSelect').value = state.model;
     $('modal').classList.add('open');
   }
   $('btnSettings').addEventListener('click', openModal);
@@ -1166,7 +1171,7 @@ html[data-theme="light"] .modal{
   $('saveModal').addEventListener('click', function(){
     var nm = $('nameInput').value.trim();
     state.userName = nm || 'Пользователь';
-    state.model = FIXED_MODEL;
+    state.model = $('modelSelect').value || DEFAULT_MODEL;
     save();
     renderAll();
     $('modal').classList.remove('open');
