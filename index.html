@@ -260,6 +260,12 @@ html[data-theme="light"] .bubble pre{background:rgba(20,18,50,.07)}
 .files-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .file-pill{font-size:11px;padding:4px 9px;border-radius:20px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.2)}
 
+.zbase-tag{
+  display:inline-block;font-size:10.5px;color:#8ab4ff;margin-top:6px;
+  padding:2px 8px;border-radius:10px;background:rgba(139,92,246,.12);
+  border:1px solid rgba(139,92,246,.25);
+}
+
 .welcome-card{
   max-width:420px;margin:8px auto 24px;padding:22px;border-radius:20px;text-align:center;
   background:var(--panel);border:1px solid var(--border);box-shadow:var(--shadow);
@@ -603,6 +609,8 @@ html[data-theme="light"] .modal{
     name:  'synx_user_name'
   };
   var DEFAULT_MODEL = 'auto';
+  var KNOWLEDGE_URL = 'knowledge.json';
+  var KNOWLEDGE_TOP_K = 4;
 
   var state = {
     chats: [],
@@ -614,7 +622,8 @@ html[data-theme="light"] .modal{
     drawMode: false,
     busy: false,
     imageCooldown: 0,
-    cooldownInterval: null
+    cooldownInterval: null,
+    knowledge: [] // массив {name, text} из knowledge.json
   };
 
   var $ = function(id){ return document.getElementById(id); };
@@ -661,6 +670,28 @@ html[data-theme="light"] .modal{
     localStorage.setItem(LS.name, state.userName);
   }
 
+  function loadKnowledge(){
+    // Загружаем knowledge.json из репозитория. Если не удалось — работаем без знаний.
+    fetch(KNOWLEDGE_URL, { cache: 'no-store' })
+      .then(function(res){
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(data){
+        if (!Array.isArray(data)) throw new Error('knowledge.json должен быть массивом');
+        state.knowledge = data
+          .filter(function(it){ return it && (typeof it === 'string' || (it.text && it.text.length >= 10)); })
+          .map(function(it){
+            if (typeof it === 'string') return { name: 'Знание', text: it };
+            return { name: String(it.name || 'Знание').slice(0, 80), text: String(it.text) };
+          });
+      })
+      .catch(function(e){
+        console.warn('knowledge.json не загружен, работаем без базы знаний:', e.message);
+        state.knowledge = [];
+      });
+  }
+
   function load(){
     try {
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
@@ -677,12 +708,15 @@ html[data-theme="light"] .modal{
     } else {
       state.activeId = state.chats[0].id;
     }
+
+    loadKnowledge();
   }
 
   function welcomeText(){
     return '**Привет! Я SynX** — ИИ от Gloor.\n\n' +
-      'Теперь я работаю через **GPT4Free (g4f.space)** — бесплатно, без API-ключей и регистрации.\n\n' +
-      'А если хочешь картинку — нажми кнопку **🎨 Рисовать** и напиши запрос.\n\n' +
+      'Работаю через **GPT4Free (g4f.space)** — бесплатно, без API-ключей.\n\n' +
+      '📚 Я также знаю то, что написано в файле `knowledge.json` в репозитории — можешь дополнять его своими фактами.\n\n' +
+      '🎨 А если хочешь картинку — нажми кнопку **Рисовать**.\n\n' +
       'Канал создателя: [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or)';
   }
 
@@ -796,6 +830,9 @@ html[data-theme="light"] .modal{
         html += '<div class="files-row">' + m.files.map(function(f){
           return '<span class="file-pill">📎 ' + esc(f) + '</span>';
         }).join('') + '</div>';
+      }
+      if (m.zUsed && m.zUsed.length) {
+        html += '<div class="zbase-tag">📚 Из знаний: ' + m.zUsed.length + '</div>';
       }
       bubble.innerHTML = html;
       wrap.appendChild(bubble);
@@ -921,16 +958,47 @@ html[data-theme="light"] .modal{
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
       'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Чат работает через бесплатный GPT4Free (g4f.space) — без API-ключей и регистрации. ' +
-      'А ещё я умею рисовать картинки — просто напиши «нарисуй …».';
+      'Чат работает через бесплатный GPT4Free (g4f.space) — без API-ключей. ' +
+      'Знания беру из `knowledge.json` в репозитории.';
   }
+
+  /* ==================== ПОИСК ПО ЗНАНИЯМ ==================== */
+  function searchKnowledge(query, limit){
+    limit = limit || KNOWLEDGE_TOP_K;
+    if (!state.knowledge.length) return [];
+    var q = String(query || '').toLowerCase()
+      .replace(/[^a-zа-яё0-9]+/gi, ' ')
+      .split(/\s+/)
+      .filter(function(w){ return w.length >= 3; });
+    if (!q.length) return [];
+
+    var qSet = {};
+    q.forEach(function(w){ qSet[w] = (qSet[w] || 0) + 1; });
+
+    var scored = [];
+    state.knowledge.forEach(function(doc){
+      var low = doc.text.toLowerCase();
+      var score = 0;
+      for (var w in qSet) {
+        if (low.indexOf(w) !== -1) {
+          var parts = low.split(w);
+          score += (parts.length - 1) * qSet[w];
+        }
+      }
+      if (score > 0) scored.push({ docName: doc.name, chunk: doc.text, score: score });
+    });
+
+    scored.sort(function(a, b){ return b.score - a.score; });
+    return scored.slice(0, limit);
+  }
+  /* ==================== КОНЕЦ ПОИСКА ==================== */
 
   // --- CORS ПРОКСИ-КАСКАД ---
   function buildProxyUrls(target){
     return [
       'https://corsproxy.io/?url=' + encodeURIComponent(target),
       'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(target),
-      target // последняя попытка — напрямую (на случай если CORS разрешён)
+      target
     ];
   }
 
@@ -955,10 +1023,9 @@ html[data-theme="light"] .modal{
 
         if (!res.ok) {
           lastErr = 'HTTP ' + res.status + ' — ' + text.slice(0, 160);
-          continue; // пробуем следующий прокси
+          continue;
         }
 
-        // Некоторые прокси возвращают обёртку с полями .contents или .body
         var parsed;
         try {
           parsed = JSON.parse(text);
@@ -975,14 +1042,22 @@ html[data-theme="light"] .modal{
       } catch (e) {
         clearTimeout(timer);
         lastErr = (e.name === 'AbortError') ? 'таймаут 60 сек' : (e.message || 'ошибка сети');
-        // пробуем следующий
       }
     }
     return { ok: false, error: lastErr };
   }
   // -------------------------
 
-  async function askG4F(chat, thinkingMsg){
+  async function askG4F(chat, thinkingMsg, lastUserText){
+    var zHits = searchKnowledge(lastUserText || '', KNOWLEDGE_TOP_K);
+    var zContext = '';
+    if (zHits.length) {
+      zContext = '\n\nЗНАНИЯ ИЗ knowledge.json (используй при ответе, если релевантно):\n' +
+        zHits.map(function(h, i){
+          return '[' + (i + 1) + '] (из «' + h.docName + '»): ' + h.chunk;
+        }).join('\n---\n');
+    }
+
     var apiMessages = [{
       role: 'system',
       content: 'Ты SynX — дружелюбный ИИ-ассистент от Gloor. Отвечай на русском языке, ' +
@@ -991,7 +1066,7 @@ html[data-theme="light"] .modal{
                'Пиши математические формулы и уравнения обычным текстом. ' +
                'Ты НЕ умеешь генерировать изображения! Не пиши никаких ссылок на картинки. ' +
                'Если пользователь просит нарисовать картинку, вежливо попроси его нажать кнопку «🎨 Рисовать» слева от кнопки отправки сообщения. ' +
-               'Создатель — автор канала youtube.com/@Glo_or.'
+               'Создатель — автор канала youtube.com/@Glo_or.' + zContext
     }];
 
     chat.messages.forEach(function(m){
@@ -1008,7 +1083,7 @@ html[data-theme="light"] .modal{
       apiMessages.push({ role: m.role, content: content });
     });
 
-    thinkingMsg.text = '🧠 Думаю...';
+    thinkingMsg.text = '🧠 Думаю...' + (zHits.length ? ' (📚 из знаний: ' + zHits.length + ')' : '');
     renderMessages();
 
     var body = JSON.stringify({
@@ -1038,7 +1113,7 @@ html[data-theme="light"] .modal{
     }
 
     if (!reply) throw new Error('Модель вернула пустой ответ.');
-    return reply;
+    return { reply: reply, zUsed: zHits };
   }
 
   async function send(){
@@ -1140,8 +1215,11 @@ html[data-theme="light"] .modal{
     renderAll();
 
     try {
-      var answer = await askG4F(chat, thinking);
-      thinking.text = answer;
+      var res = await askG4F(chat, thinking, raw);
+      thinking.text = res.reply;
+      if (res.zUsed && res.zUsed.length) {
+        thinking.zUsed = res.zUsed.map(function(h){ return h.docName; });
+      }
       if (thinking.error) delete thinking.error;
     } catch (e) {
       thinking.text = '⚠️ ' + (e.message || 'Не удалось получить ответ.');
