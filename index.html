@@ -925,6 +925,63 @@ html[data-theme="light"] .modal{
       'А ещё я умею рисовать картинки — просто напиши «нарисуй …».';
   }
 
+  // --- CORS ПРОКСИ-КАСКАД ---
+  function buildProxyUrls(target){
+    return [
+      'https://corsproxy.io/?url=' + encodeURIComponent(target),
+      'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(target),
+      target // последняя попытка — напрямую (на случай если CORS разрешён)
+    ];
+  }
+
+  async function fetchWithCors(targetUrl, options){
+    var urls = buildProxyUrls(targetUrl);
+    var lastErr = 'неизвестная ошибка';
+
+    for (var i = 0; i < urls.length; i++) {
+      var url = urls[i];
+      var ctrl = new AbortController();
+      var timer = setTimeout(function(){ ctrl.abort(); }, 60000);
+      try {
+        var res = await fetch(url, {
+          method: 'POST',
+          headers: options.headers,
+          body: options.body,
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+
+        var text = await res.text();
+
+        if (!res.ok) {
+          lastErr = 'HTTP ' + res.status + ' — ' + text.slice(0, 160);
+          continue; // пробуем следующий прокси
+        }
+
+        // Некоторые прокси возвращают обёртку с полями .contents или .body
+        var parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (e) {
+          lastErr = 'Прокси вернул не JSON';
+          continue;
+        }
+
+        if (parsed && parsed.contents && typeof parsed.contents === 'string') {
+          try { parsed = JSON.parse(parsed.contents); } catch (e) {}
+        }
+
+        return { ok: true, data: parsed };
+      } catch (e) {
+        clearTimeout(timer);
+        lastErr = (e.name === 'AbortError') ? 'таймаут 60 сек' : (e.message || 'ошибка сети');
+        // пробуем следующий
+      }
+    }
+    return { ok: false, error: lastErr };
+  }
+  // -------------------------
+
   async function askG4F(chat, thinkingMsg){
     var apiMessages = [{
       role: 'system',
@@ -954,46 +1011,34 @@ html[data-theme="light"] .modal{
     thinkingMsg.text = '🧠 Думаю...';
     renderMessages();
 
-    var ctrl = new AbortController();
-    var timer = setTimeout(function(){ ctrl.abort(); }, 90000);
+    var body = JSON.stringify({
+      model: state.model,
+      messages: apiMessages,
+      temperature: 0.7,
+      max_tokens: 2048
+    });
 
-    try {
-      var res = await fetch('https://g4f.space/api/auto/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: state.model,
-          messages: apiMessages,
-          temperature: 0.7,
-          max_tokens: 2048
-        }),
-        signal: ctrl.signal
-      });
-      clearTimeout(timer);
+    var result = await fetchWithCors('https://g4f.space/api/auto/chat/completions', {
+      headers: { 'Content-Type': 'application/json' },
+      body: body
+    });
 
-      if (!res.ok) {
-        var txt = '';
-        try { txt = await res.text(); } catch (e) {}
-        throw new Error('HTTP ' + res.status + (txt ? ' — ' + txt.slice(0, 160) : ''));
-      }
-
-      var data = await res.json();
-      var reply = data && data.choices && data.choices[0] &&
-                  data.choices[0].message && data.choices[0].message.content;
-
-      if (Array.isArray(reply)) {
-        reply = reply.map(function(p){
-          return (typeof p === 'string') ? p : (p && p.text ? p.text : '');
-        }).join('');
-      }
-
-      if (!reply) throw new Error('Модель вернула пустой ответ.');
-      return reply;
-    } catch (e) {
-      clearTimeout(timer);
-      if (e.name === 'AbortError') throw new Error('Таймаут 90 сек.');
-      throw new Error(e.message || 'Ошибка сети.');
+    if (!result.ok) {
+      throw new Error('Не удалось получить ответ.\nПричина: ' + result.error + '\nПроверь VPN и попробуй ещё раз.');
     }
+
+    var data = result.data;
+    var reply = data && data.choices && data.choices[0] &&
+                data.choices[0].message && data.choices[0].message.content;
+
+    if (Array.isArray(reply)) {
+      reply = reply.map(function(p){
+        return (typeof p === 'string') ? p : (p && p.text ? p.text : '');
+      }).join('');
+    }
+
+    if (!reply) throw new Error('Модель вернула пустой ответ.');
+    return reply;
   }
 
   async function send(){
