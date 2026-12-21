@@ -566,17 +566,16 @@ html[data-theme="light"] .modal{
 <div class="modal" id="modal">
   <div class="modal-box">
     <h3>Настройки</h3>
-    <div class="note">Текстовый ИИ работает через GPT4Free (g4f.space) — без API-ключей и регистрации.</div>
+    <div class="note">ИИ работает через Cloudflare Workers AI — бесплатно, без API-ключей.</div>
 
     <div class="field">
-      <label>Модель (g4f.space)</label>
+      <label>Модель (Workers AI)</label>
       <select id="modelSelect">
-        <option value="auto">Авто (выбор провайдера)</option>
-        <option value="llama-3.3-70b-versatile">Llama 3.3 70B (Groq)</option>
-        <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-        <option value="nvidia/nemotron-3-nano-30b-a3b">Nemotron 3 Nano 30B (NVIDIA)</option>
+        <option value="@cf/meta/llama-3.1-8b-instruct">Llama 3.1 8B Instruct</option>
+        <option value="@cf/mistral/mistral-7b-instruct-v0.1">Mistral 7B Instruct</option>
+        <option value="@cf/meta/llama-3.1-70b-instruct">Llama 3.1 70B Instruct</option>
       </select>
-      <div class="tip">Если модель не отвечает, попробуйте другую или «Авто».</div>
+      <div class="tip">Если модель не отвечает, выберите другую.</div>
     </div>
 
     <div class="field" style="opacity:.7">
@@ -604,13 +603,14 @@ html[data-theme="light"] .modal{
   var MAX_CHATS = 20;
   var LS = {
     chats: 'synx_chats_v1',
-    model: 'synx_g4f_model',
+    model: 'synx_ai_model',
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var DEFAULT_MODEL = 'auto';
+  var DEFAULT_MODEL = '@cf/meta/llama-3.1-8b-instruct';
   var KNOWLEDGE_URL = 'knowledge.json';
   var KNOWLEDGE_TOP_K = 4;
+  var WORKER_URL = 'https://wandering-haze-ed3b.aleksandr-d-zhilin.workers.dev/';
 
   var state = {
     chats: [],
@@ -623,7 +623,7 @@ html[data-theme="light"] .modal{
     busy: false,
     imageCooldown: 0,
     cooldownInterval: null,
-    knowledge: [] // массив {name, text} из knowledge.json
+    knowledge: []
   };
 
   var $ = function(id){ return document.getElementById(id); };
@@ -671,7 +671,6 @@ html[data-theme="light"] .modal{
   }
 
   function loadKnowledge(){
-    // Загружаем knowledge.json из репозитория. Если не удалось — работаем без знаний.
     fetch(KNOWLEDGE_URL, { cache: 'no-store' })
       .then(function(res){
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -687,7 +686,7 @@ html[data-theme="light"] .modal{
           });
       })
       .catch(function(e){
-        console.warn('knowledge.json не загружен, работаем без базы знаний:', e.message);
+        console.warn('knowledge.json не загружен:', e.message);
         state.knowledge = [];
       });
   }
@@ -714,8 +713,8 @@ html[data-theme="light"] .modal{
 
   function welcomeText(){
     return '**Привет! Я SynX** — ИИ от Gloor.\n\n' +
-      'Работаю через **GPT4Free (g4f.space)** — бесплатно, без API-ключей.\n\n' +
-      '📚 Я также знаю то, что написано в файле `knowledge.json` в репозитории — можешь дополнять его своими фактами.\n\n' +
+      'Работаю через **Cloudflare Workers AI** — бесплатно, без API-ключей и внешних сервисов.\n\n' +
+      '📚 Я также знаю то, что написано в `knowledge.json` в репозитории.\n\n' +
       '🎨 А если хочешь картинку — нажми кнопку **Рисовать**.\n\n' +
       'Канал создателя: [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or)';
   }
@@ -958,8 +957,7 @@ html[data-theme="light"] .modal{
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
       'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Чат работает через бесплатный GPT4Free (g4f.space) — без API-ключей. ' +
-      'Знания беру из `knowledge.json` в репозитории.';
+      'Чат работает через Cloudflare Workers AI — бесплатно и без API-ключей.';
   }
 
   /* ==================== ПОИСК ПО ЗНАНИЯМ ==================== */
@@ -993,62 +991,7 @@ html[data-theme="light"] .modal{
   }
   /* ==================== КОНЕЦ ПОИСКА ==================== */
 
-  // --- CORS ПРОКСИ-КАСКАД ---
-  function buildProxyUrls(target){
-    return [
-      'https://corsproxy.io/?url=' + encodeURIComponent(target),
-      'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(target),
-      target
-    ];
-  }
-
-  async function fetchWithCors(targetUrl, options){
-    var urls = buildProxyUrls(targetUrl);
-    var lastErr = 'неизвестная ошибка';
-
-    for (var i = 0; i < urls.length; i++) {
-      var url = urls[i];
-      var ctrl = new AbortController();
-      var timer = setTimeout(function(){ ctrl.abort(); }, 60000);
-      try {
-        var res = await fetch(url, {
-          method: 'POST',
-          headers: options.headers,
-          body: options.body,
-          signal: ctrl.signal
-        });
-        clearTimeout(timer);
-
-        var text = await res.text();
-
-        if (!res.ok) {
-          lastErr = 'HTTP ' + res.status + ' — ' + text.slice(0, 160);
-          continue;
-        }
-
-        var parsed;
-        try {
-          parsed = JSON.parse(text);
-        } catch (e) {
-          lastErr = 'Прокси вернул не JSON';
-          continue;
-        }
-
-        if (parsed && parsed.contents && typeof parsed.contents === 'string') {
-          try { parsed = JSON.parse(parsed.contents); } catch (e) {}
-        }
-
-        return { ok: true, data: parsed };
-      } catch (e) {
-        clearTimeout(timer);
-        lastErr = (e.name === 'AbortError') ? 'таймаут 60 сек' : (e.message || 'ошибка сети');
-      }
-    }
-    return { ok: false, error: lastErr };
-  }
-  // -------------------------
-
-  async function askG4F(chat, thinkingMsg, lastUserText){
+  async function askAI(chat, thinkingMsg, lastUserText){
     var zHits = searchKnowledge(lastUserText || '', KNOWLEDGE_TOP_K);
     var zContext = '';
     if (zHits.length) {
@@ -1093,13 +1036,29 @@ html[data-theme="light"] .modal{
       max_tokens: 2048
     });
 
-    var result = await fetchWithCors('https://g4f.space/api/auto/chat/completions', {
-      headers: { 'Content-Type': 'application/json' },
-      body: body
-    });
+    var result;
+    try {
+      var res = await fetch(WORKER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      });
+      var text = await res.text();
+      var parsed = null;
+      try { parsed = JSON.parse(text); } catch (e) {}
+
+      if (res.ok && parsed && parsed.choices) {
+        result = { ok: true, data: parsed };
+      } else {
+        var errMsg = (parsed && parsed.error && parsed.error.message) || ('HTTP ' + res.status);
+        result = { ok: false, error: errMsg };
+      }
+    } catch (e) {
+      result = { ok: false, error: e.message || 'ошибка сети' };
+    }
 
     if (!result.ok) {
-      throw new Error('Не удалось получить ответ.\nПричина: ' + result.error + '\nПроверь VPN и попробуй ещё раз.');
+      throw new Error('Не удалось получить ответ.\nПричина: ' + result.error);
     }
 
     var data = result.data;
@@ -1215,7 +1174,7 @@ html[data-theme="light"] .modal{
     renderAll();
 
     try {
-      var res = await askG4F(chat, thinking, raw);
+      var res = await askAI(chat, thinking, raw);
       thinking.text = res.reply;
       if (res.zUsed && res.zUsed.length) {
         thinking.zUsed = res.zUsed.map(function(h){ return h.docName; });
