@@ -571,9 +571,10 @@ html[data-theme="light"] .modal{
     <div class="field">
       <label>Модель (Workers AI)</label>
       <select id="modelSelect">
-        <option value="@cf/meta/llama-3.1-8b-instruct">Llama 3.1 8B Instruct</option>
-        <option value="@cf/mistral/mistral-7b-instruct-v0.1">Mistral 7B Instruct</option>
-        <option value="@cf/meta/llama-3.1-70b-instruct">Llama 3.1 70B Instruct</option>
+        <option value="@cf/meta/llama-3.1-8b-instruct-fast">Llama 3.1 8B Instruct Fast</option>
+        <option value="@cf/meta/llama-3.3-70b-instruct-fp8-fast">Llama 3.3 70B Instruct Fast</option>
+        <option value="@cf/mistralai/mistral-small-3.1-24b-instruct">Mistral Small 3.1 24B</option>
+        <option value="@cf/qwen/qwen2.5-coder-32b-instruct">Qwen 2.5 Coder 32B</option>
       </select>
       <div class="tip">Если модель не отвечает, выберите другую.</div>
     </div>
@@ -607,7 +608,7 @@ html[data-theme="light"] .modal{
     theme: 'synx_theme',
     name:  'synx_user_name'
   };
-  var DEFAULT_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+  var DEFAULT_MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
   var KNOWLEDGE_URL = 'knowledge.json';
   var KNOWLEDGE_TOP_K = 4;
   var WORKER_URL = 'https://wandering-haze-ed3b.aleksandr-d-zhilin.workers.dev/';
