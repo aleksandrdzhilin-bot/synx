@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="referrer" content="no-referrer"/>
 <link rel="icon" type="image/png" href="icon.png">
 <title>SynX — ИИ от Gloor</title>
 <style>
@@ -335,6 +336,14 @@ textarea#input{
   flex:1;resize:none;min-height:44px;max-height:170px;padding:12px 13px;border-radius:14px;
   border:1px solid var(--border);background:var(--panel-2);color:var(--text);
   font:inherit;font-size:14px;line-height:1.5;outline:none;transition:.18s;
+  overflow-y:auto;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+}
+textarea#input::-webkit-scrollbar{
+  width:0;
+  height:0;
+  display:none;
 }
 textarea#input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(124,77,255,.16)}
 textarea#input::placeholder{color:var(--muted)}
@@ -1122,6 +1131,7 @@ textarea#input::placeholder{color:var(--muted)}
     sel.value = state.model;
   }
 
+  /* ---------------- VOICE MODE + NEURAL TTS ---------------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var voiceOpen = false;
   var voiceWantsListen = false;
@@ -1131,6 +1141,8 @@ textarea#input::placeholder{color:var(--muted)}
   var voiceInterimText = '';
   var voiceReqId = 0;
   var availableVoices = [];
+  var currentAudio = null;
+  var speechSeq = 0;
 
   function loadVoices(){
     if (!window.speechSynthesis) return;
@@ -1182,35 +1194,49 @@ textarea#input::placeholder{color:var(--muted)}
       .replace(/\*\*([^*]+)\*\*/g, '$1')
       .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1')
       .replace(/https?:\/\/\S+/g, 'ссылка')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
       .replace(/[#>*_~|]/g, ' ')
+      .replace(/\n+/g, '. ')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
-  function stopSpeaking(){
-    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
-  }
-
-  function speakText(text, done){
-    stopSpeaking();
-    var clean = cleanForSpeech(text);
-    if (!clean || !window.speechSynthesis) { if (done) done(); return; }
-
+  function splitForSpeech(clean){
     var chunks = [];
     var rest = clean;
     while (rest.length > 180) {
-      var cut = rest.lastIndexOf('.', 180);
+      var cut = Math.max(
+        rest.lastIndexOf('. ', 180),
+        rest.lastIndexOf('! ', 180),
+        rest.lastIndexOf('? ', 180),
+        rest.lastIndexOf(', ', 180)
+      );
       if (cut < 60) cut = rest.lastIndexOf(' ', 180);
       if (cut < 40) cut = 180;
       chunks.push(rest.slice(0, cut + 1).trim());
       rest = rest.slice(cut + 1).trim();
     }
     if (rest) chunks.push(rest);
+    return chunks;
+  }
 
+  function stopSpeaking(){
+    speechSeq++;
+    if (currentAudio) {
+      try { currentAudio.pause(); currentAudio.src = ''; } catch (e) {}
+      currentAudio = null;
+    }
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  function speakWithBrowser(chunks, startIdx, mySeq, done){
+    if (mySeq !== speechSeq) return;
     var voice = pickBestRuVoice();
-    var i = 0;
+    var i = startIdx;
     function next(){
+      if (mySeq !== speechSeq) return;
       if (i >= chunks.length) { if (done) done(); return; }
+      if (!window.speechSynthesis) { if (done) done(); return; }
       var u = new SpeechSynthesisUtterance(chunks[i++]);
       u.lang = 'ru-RU';
       if (voice) u.voice = voice;
@@ -1221,6 +1247,86 @@ textarea#input::placeholder{color:var(--muted)}
       speechSynthesis.speak(u);
     }
     next();
+  }
+
+  function speakText(text, done){
+    stopSpeaking();
+    var mySeq = ++speechSeq;
+    var clean = cleanForSpeech(text);
+    if (!clean) { if (done) done(); return; }
+    var chunks = splitForSpeech(clean);
+    if (!chunks.length) { if (done) done(); return; }
+
+    var index = 0;
+
+    function playChunk(){
+      if (mySeq !== speechSeq) return;
+      if (index >= chunks.length) {
+        if (done) done();
+        return;
+      }
+
+      var chunk = chunks[index];
+      var providers = [
+        'https://api.streamelements.com/kappa/v2/speech?voice=ru-RU-Wavenet-B&text=' + encodeURIComponent(chunk),
+        'https://text.pollinations.ai/' + encodeURIComponent(chunk) + '?model=openai-audio&voice=nova',
+        'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q=' + encodeURIComponent(chunk)
+      ];
+      var pIndex = 0;
+
+      function tryProvider(){
+        if (mySeq !== speechSeq) return;
+        if (pIndex >= providers.length) {
+          speakWithBrowser(chunks, index, mySeq, done);
+          return;
+        }
+
+        var url = providers[pIndex++];
+        var audio = new Audio();
+        audio.preload = 'auto';
+        currentAudio = audio;
+
+        var failed = false;
+        var timer = setTimeout(function(){
+          if (failed) return;
+          failed = true;
+          try { audio.pause(); } catch (e) {}
+          tryProvider();
+        }, 7000);
+
+        function clearAndFail(){
+          if (failed) return;
+          failed = true;
+          clearTimeout(timer);
+          try { audio.pause(); } catch (e) {}
+          tryProvider();
+        }
+
+        audio.onplaying = function(){ clearTimeout(timer); };
+        audio.oncanplaythrough = function(){ clearTimeout(timer); };
+        audio.onended = function(){
+          clearTimeout(timer);
+          if (mySeq !== speechSeq) return;
+          index++;
+          playChunk();
+        };
+        audio.onerror = clearAndFail;
+
+        audio.src = url;
+        try {
+          var p = audio.play();
+          if (p && p.then) {
+            p.then(function(){ clearTimeout(timer); }).catch(clearAndFail);
+          }
+        } catch (e) {
+          clearAndFail();
+        }
+      }
+
+      tryProvider();
+    }
+
+    playChunk();
   }
 
   function stopVoiceListening(){
