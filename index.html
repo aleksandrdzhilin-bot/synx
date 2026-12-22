@@ -649,7 +649,6 @@ textarea#input::placeholder{color:var(--muted)}
 (function(){
   "use strict";
 
-  /* ====== АДРЕС ВОРКЕРА synx-proxy ====== */
   var SYNX_PROXY_URL = 'https://synx-proxy.aleksandr-d-zhilin.workers.dev/';
 
   var MAX_CHATS = 20;
@@ -990,10 +989,10 @@ textarea#input::placeholder{color:var(--muted)}
     var apiMessages = [{
       role: 'system',
       content: 'Ты SynX — дружелюбный ИИ-ассистент от Gloor. Отвечай на русском языке. ' +
-               'ВАЖНО: отвечай максимально кратко — примерно в 2 раза короче обычного. ' +
-               'Без длинных предисловий, повторов и лишних пояснений; максимум 4–6 коротких предложений или компактный список, если не просят подробнее. ' +
+               'Давай развёрнутые, но по делу ответы: если это задача или вопрос — структурируй (шаги, списки, краткие пояснения), ' +
+               'если простое сообщение — отвечай естественно. Без пустой воды и повторов. ' +
                'Не используй LaTeX: никаких \\[, \\], \\(, \\), $, \\boxed{}, \\times, \\frac и т.п. ' +
-               'Пиши обычными символами (×, ÷, =) и простым markdown (списки, **выделение**, ```код```). ' +
+               'Для математики пиши обычными символами (×, ÷, =, +, −) и простым markdown (списки, **выделение**, ```код```). ' +
                'Создатель — автор канала youtube.com/@Glo_or.'
     }];
 
@@ -1017,8 +1016,8 @@ textarea#input::placeholder{color:var(--muted)}
         body: JSON.stringify({
           model: state.model,
           messages: apiMessages,
-          temperature: 0.6,
-          max_tokens: 1024
+          temperature: 0.65,
+          max_tokens: 2048
         })
       });
 
@@ -1160,7 +1159,6 @@ textarea#input::placeholder{color:var(--muted)}
     sel.value = state.model;
   }
 
-  /* ---------------- VOICE MODE ---------------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var voiceOpen = false;
   var voiceWantsListen = false;
