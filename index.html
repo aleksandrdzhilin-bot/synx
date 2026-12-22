@@ -1131,7 +1131,7 @@ textarea#input::placeholder{color:var(--muted)}
     sel.value = state.model;
   }
 
-  /* ---------------- VOICE MODE + JARVIS-STYLE TTS ---------------- */
+  /* ---------------- VOICE MODE + CHATGPT-STYLE TTS ---------------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var voiceOpen = false;
   var voiceWantsListen = false;
@@ -1245,8 +1245,8 @@ textarea#input::placeholder{color:var(--muted)}
       var u = new SpeechSynthesisUtterance(chunks[i++]);
       u.lang = 'ru-RU';
       if (voice) u.voice = voice;
-      u.rate = 0.95;
-      u.pitch = 0.88;
+      u.rate = 1.0;
+      u.pitch = 1.0;
       u.onend = next;
       u.onerror = next;
       speechSynthesis.speak(u);
