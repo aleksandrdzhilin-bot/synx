@@ -190,6 +190,69 @@ html.theme-switching *::after{
 .chat-item:hover .ico{opacity:.75}
 .chat-item .ico:hover{opacity:1;background:var(--panel-3);color:var(--text)}
 
+/* Кнопка Голосом в левой панели */
+.voice-big-btn{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  flex:none;
+  padding:12px 14px;
+  cursor:pointer;
+  border-radius:16px;
+  border:1px solid rgba(139,92,246,.45);
+  background:linear-gradient(135deg, rgba(124,77,255,.24), rgba(79,124,255,.14));
+  color:var(--text);
+  font:inherit;
+  font-size:14px;
+  font-weight:700;
+  letter-spacing:.2px;
+  box-shadow:0 8px 24px rgba(80,60,200,.22), inset 0 0 20px rgba(255,255,255,.04);
+  backdrop-filter:blur(14px);
+  transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease, background .2s ease;
+  position:relative;
+  overflow:hidden;
+  text-align:left;
+}
+.voice-big-btn::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:radial-gradient(200px circle at 15% 50%, rgba(255,95,162,.18), transparent 60%);
+  opacity:.7;
+  pointer-events:none;
+}
+.voice-big-btn:hover{
+  transform:translateY(-2px);
+  border-color:#ff5fa2;
+  box-shadow:0 12px 30px rgba(124,77,255,.35), 0 0 22px rgba(255,95,162,.22);
+}
+.voice-big-btn:active{
+  transform:translateY(0) scale(.985);
+}
+.voice-big-btn .orb{
+  width:34px;
+  height:34px;
+  box-shadow:0 0 20px rgba(124,77,255,.75), inset 0 0 10px rgba(255,255,255,.3);
+  margin:0;
+}
+.voice-big-btn .txt-wrap{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  line-height:1.15;
+}
+.voice-big-btn .main-txt{
+  font-size:14.5px;
+  font-weight:700;
+}
+.voice-big-btn .sub-txt{
+  font-size:10.5px;
+  font-weight:500;
+  color:var(--muted);
+  margin-top:2px;
+}
+
 .side-tools{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;padding-top:12px;border-top:1px solid var(--border)}
 .side-tools button{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
@@ -245,68 +308,6 @@ html[data-theme="light"] .bubble pre{background:rgba(20,18,50,.07)}
 .welcome-card p{margin:4px 0 12px;font-size:12px;color:var(--muted)}
 .welcome-card a{color:#8ab4ff;font-size:12.5px;text-decoration:none}
 .welcome-card a:hover{text-decoration:underline}
-
-.voice-big-btn{
-  display:inline-flex;
-  align-items:center;
-  gap:14px;
-  padding:14px 22px 14px 16px;
-  margin:6px 0 16px 0;
-  align-self:flex-start;
-  cursor:pointer;
-  border-radius:22px;
-  border:1px solid rgba(139,92,246,.45);
-  background:linear-gradient(135deg, rgba(124,77,255,.22), rgba(79,124,255,.12));
-  color:var(--text);
-  font:inherit;
-  font-size:16px;
-  font-weight:700;
-  letter-spacing:.3px;
-  box-shadow:0 10px 30px rgba(80,60,200,.22), inset 0 0 24px rgba(255,255,255,.04);
-  backdrop-filter:blur(14px);
-  transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease, background .2s ease;
-  position:relative;
-  overflow:hidden;
-  text-align:left;
-}
-.voice-big-btn::after{
-  content:"";
-  position:absolute;
-  inset:0;
-  background:radial-gradient(240px circle at 20% 50%, rgba(255,95,162,.18), transparent 60%);
-  opacity:.7;
-  pointer-events:none;
-}
-.voice-big-btn:hover{
-  transform:translateY(-2px);
-  border-color:#ff5fa2;
-  box-shadow:0 14px 38px rgba(124,77,255,.35), 0 0 24px rgba(255,95,162,.22);
-}
-.voice-big-btn:active{
-  transform:translateY(0) scale(.985);
-}
-.voice-big-btn .orb{
-  width:38px;
-  height:38px;
-  box-shadow:0 0 22px rgba(124,77,255,.75), inset 0 0 12px rgba(255,255,255,.3);
-  margin:0;
-}
-.voice-big-btn .txt-wrap{
-  display:flex;
-  flex-direction:column;
-  align-items:flex-start;
-  line-height:1.15;
-}
-.voice-big-btn .main-txt{
-  font-size:15.5px;
-  font-weight:700;
-}
-.voice-big-btn .sub-txt{
-  font-size:11px;
-  font-weight:500;
-  color:var(--muted);
-  margin-top:2px;
-}
 
 .composer-wrap{padding:8px 22px 10px}
 .composer{
@@ -542,6 +543,14 @@ textarea#input::placeholder{color:var(--muted)}
     <button class="new-chat" id="newChatBtn">＋ Новый чат</button>
     <div class="counter">Чатов: <span id="chatCount">1</span> / 20</div>
     <div class="chat-list" id="chatList"></div>
+
+    <button class="voice-big-btn" id="btnVoiceBig" type="button" title="Открыть голосовой чат">
+      <span class="orb"></span>
+      <span class="txt-wrap">
+        <span class="main-txt">Голосом</span>
+        <span class="sub-txt">Нажми и просто говори</span>
+      </span>
+    </button>
 
     <div class="side-tools">
       <button id="btnTheme" title="Тема"><span class="g">☀</span>Тема</button>
@@ -816,13 +825,6 @@ textarea#input::placeholder{color:var(--muted)}
           '<div class="orb"></div>' +
           '<h2>SynX</h2>' +
           '<p>ИИ от Gloor</p>' +
-          '<button class="voice-big-btn" id="btnVoiceBig" type="button" title="Открыть голосовой чат">' +
-            '<span class="orb"></span>' +
-            '<span class="txt-wrap">' +
-              '<span class="main-txt">Голосом</span>' +
-              '<span class="sub-txt">Нажми и просто говори</span>' +
-            '</span>' +
-          '</button>' +
           '<a href="https://www.youtube.com/@Glo_or" target="_blank" rel="noopener">youtube.com/@Glo_or</a>';
         messagesEl.appendChild(card);
         return;
@@ -1539,11 +1541,9 @@ textarea#input::placeholder{color:var(--muted)}
     $('sidebar').classList.toggle('open');
   });
 
-  messagesEl.addEventListener('click', function(e){
-    if (e.target.closest('#btnVoiceBig')) {
-      openVoiceMode();
-      return;
-    }
+  $('btnVoiceBig').addEventListener('click', openVoiceMode);
+
+  messagesEl.addEventListener('click', function(){
     if (window.innerWidth <= 860) $('sidebar').classList.remove('open');
   });
 
