@@ -694,8 +694,35 @@ textarea#input::placeholder{color:var(--muted)}
       return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c];
     });
   }
+
+  function stripLatex(s){
+    s = String(s == null ? '' : s);
+    s = s.replace(/\\\[/g, '').replace(/\\\]/g, '');
+    s = s.replace(/\\\(/g, '').replace(/\\\)/g, '');
+    s = s.replace(/\$\$/g, '').replace(/\$/g, '');
+    s = s.replace(/\\boxed\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\text\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\mathbf\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\times\b/g, '×');
+    s = s.replace(/\\cdot\b/g, '·');
+    s = s.replace(/\\div\b/g, '÷');
+    s = s.replace(/\\pm\b/g, '±');
+    s = s.replace(/\\leq?\b/g, '≤');
+    s = s.replace(/\\geq?\b/g, '≥');
+    s = s.replace(/\\neq\b/g, '≠');
+    s = s.replace(/\\approx\b/g, '≈');
+    s = s.replace(/\\left|\\right/g, '');
+    s = s.replace(/\\[,;:!]/g, ' ');
+    s = s.replace(/\\quad|\\qquad/g, ' ');
+    s = s.replace(/\\[a-zA-Z]+\b/g, '');
+    s = s.replace(/\\/g, '');
+    s = s.replace(/^[ \t]*\n/gm, '');
+    return s;
+  }
+
   function md(t){
-    var s = esc(t);
+    var s = esc(stripLatex(t));
     s = s.replace(/```([\s\S]*?)```/g, function(m, c){
       return '<pre><code>' + c.replace(/^\n/, '') + '</code></pre>';
     });
@@ -955,16 +982,18 @@ textarea#input::placeholder{color:var(--muted)}
 
   function creatorAnswer(){
     return '**SynX** — ИИ от **Gloor**.\n\n' +
-      'Меня собрал автор YouTube-канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
-      'Я работаю на моделях Groq, умею отвечать на вопросы, помогать с текстом и кодом, ' +
-      'а ещё рисовать картинки — просто напиши «нарисуй …».';
+      'Автор канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
+      'Работаю на Groq, умею отвечать и рисовать — напиши «нарисуй …».';
   }
 
   async function askGroq(chat){
     var apiMessages = [{
       role: 'system',
-      content: 'Ты SynX — дружелюбный ИИ-ассистент от Gloor. Отвечай на русском языке, ' +
-               'по делу, с уместным markdown (списки, **выделение**, ```код```). ' +
+      content: 'Ты SynX — дружелюбный ИИ-ассистент от Gloor. Отвечай на русском языке. ' +
+               'ВАЖНО: отвечай максимально кратко — примерно в 2 раза короче обычного. ' +
+               'Без длинных предисловий, повторов и лишних пояснений; максимум 4–6 коротких предложений или компактный список, если не просят подробнее. ' +
+               'Не используй LaTeX: никаких \\[, \\], \\(, \\), $, \\boxed{}, \\times, \\frac и т.п. ' +
+               'Пиши обычными символами (×, ÷, =) и простым markdown (списки, **выделение**, ```код```). ' +
                'Создатель — автор канала youtube.com/@Glo_or.'
     }];
 
@@ -988,8 +1017,8 @@ textarea#input::placeholder{color:var(--muted)}
         body: JSON.stringify({
           model: state.model,
           messages: apiMessages,
-          temperature: 0.7,
-          max_tokens: 2048
+          temperature: 0.6,
+          max_tokens: 1024
         })
       });
 
@@ -1081,7 +1110,7 @@ textarea#input::placeholder{color:var(--muted)}
         note.text = '🎨 Готово: **' + prompt + '**';
         note.images = [resultImg];
       } else {
-        note.text = 'Не получилось нарисовать — генератор картинок не ответил. Попробуй ещё раз или переформулируй запрос.';
+        note.text = 'Не получилось нарисовать — генератор картинок не ответил. Попробуй ещё раз.';
         note.error = true;
       }
       finishSend(chat);
@@ -1131,7 +1160,7 @@ textarea#input::placeholder{color:var(--muted)}
     sel.value = state.model;
   }
 
-  /* ---------------- VOICE MODE + CHATGPT-STYLE TTS ---------------- */
+  /* ---------------- VOICE MODE ---------------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var voiceOpen = false;
   var voiceWantsListen = false;
@@ -1189,7 +1218,7 @@ textarea#input::placeholder{color:var(--muted)}
   }
 
   function cleanForSpeech(text){
-    return String(text || '')
+    return stripLatex(text)
       .replace(/```[\s\S]*?```/g, ' блок кода. ')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/\*\*([^*]+)\*\*/g, '$1')
