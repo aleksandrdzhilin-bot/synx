@@ -190,7 +190,6 @@ html.theme-switching *::after{
 .chat-item:hover .ico{opacity:.75}
 .chat-item .ico:hover{opacity:1;background:var(--panel-3);color:var(--text)}
 
-/* Кнопка Голосом в левой панели */
 .voice-big-btn{
   display:flex;
   align-items:center;
@@ -618,18 +617,11 @@ textarea#input::placeholder{color:var(--muted)}
 <div class="modal" id="modal">
   <div class="modal-box">
     <h3>Настройки</h3>
-    <div class="note">Ключ хранится только в этом браузере.</div>
-
-    <div class="field">
-      <label>Ключ Groq</label>
-      <input id="keyInput" type="password" placeholder="gsk_...">
-      <div class="tip">Взять здесь: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a></div>
-    </div>
+    <div class="note">Настройки сохраняются в этом браузере.</div>
 
     <div class="field">
       <label>Модель</label>
       <select id="modelSelect"></select>
-      <div class="tip"><a href="#" id="refreshModels">Обновить список моделей</a></div>
     </div>
 
     <div class="field">
@@ -648,10 +640,12 @@ textarea#input::placeholder{color:var(--muted)}
 (function(){
   "use strict";
 
+  /* ====== АДРЕС ВОРКЕРА synx-proxy ====== */
+  var SYNX_PROXY_URL = 'https://synx-proxy.aleksandr-d-zhilin.workers.dev/';
+
   var MAX_CHATS = 20;
   var LS = {
     chats: 'synx_chats_v1',
-    key:   'synx_api_key',
     model: 'synx_model',
     theme: 'synx_theme',
     name:  'synx_user_name'
@@ -664,13 +658,10 @@ textarea#input::placeholder{color:var(--muted)}
     'llama-3.1-8b-instant'
   ];
   var DEFAULT_MODEL = 'openai/gpt-oss-120b';
-  var GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-  var GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
 
   var state = {
     chats: [],
     activeId: null,
-    key: '',
     model: DEFAULT_MODEL,
     theme: 'dark',
     userName: 'Александр',
@@ -713,7 +704,6 @@ textarea#input::placeholder{color:var(--muted)}
     } catch (e) {
       console.warn('Не удалось сохранить чаты', e);
     }
-    localStorage.setItem(LS.key, state.key);
     localStorage.setItem(LS.model, state.model);
     localStorage.setItem(LS.theme, state.theme);
     localStorage.setItem(LS.name, state.userName);
@@ -723,7 +713,6 @@ textarea#input::placeholder{color:var(--muted)}
     try {
       state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
     } catch (e) { state.chats = []; }
-    state.key      = localStorage.getItem(LS.key) || '';
     state.model    = localStorage.getItem(LS.model) || DEFAULT_MODEL;
     state.theme    = localStorage.getItem(LS.theme) || 'dark';
     state.userName = localStorage.getItem(LS.name) || 'Александр';
@@ -963,14 +952,6 @@ textarea#input::placeholder{color:var(--muted)}
   }
 
   async function askGroq(chat){
-    if (!state.key) {
-      return {
-        text: '🔑 Нужен ключ Groq. Открой **Ещё → Настройки**, вставь ключ с ' +
-              '[console.groq.com/keys](https://console.groq.com/keys) и нажми «Сохранить».',
-        error: true
-      };
-    }
-
     var apiMessages = [{
       role: 'system',
       content: 'Ты SynX — дружелюбный ИИ-ассистент от Gloor. Отвечай на русском языке, ' +
@@ -992,12 +973,9 @@ textarea#input::placeholder{color:var(--muted)}
     });
 
     try {
-      var res = await fetch(GROQ_URL, {
+      var res = await fetch(SYNX_PROXY_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + state.key
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: state.model,
           messages: apiMessages,
@@ -1010,19 +988,24 @@ textarea#input::placeholder{color:var(--muted)}
         var msg = 'HTTP ' + res.status;
         try {
           var j = await res.json();
-          if (j && j.error && j.error.message) msg = j.error.message;
+          if (j && j.error) msg = (typeof j.error === 'string' ? j.error : j.error.message) || msg;
         } catch (e) {}
-        return { text: '⚠️ Ошибка Groq: ' + msg, error: true };
+        return { text: '⚠️ Ошибка прокси: ' + msg, error: true };
       }
 
       var data = await res.json();
-      var reply = data && data.choices && data.choices[0] &&
-                  data.choices[0].message && data.choices[0].message.content;
+      var reply =
+        (data && data.choices && data.choices[0] &&
+         data.choices[0].message && data.choices[0].message.content) ||
+        (data && data.choices && data.choices[0] && data.choices[0].text) ||
+        (data && (data.reply || data.text)) ||
+        (typeof data === 'string' ? data : '');
+
       if (!reply) return { text: '⚠️ Модель вернула пустой ответ.', error: true };
       return { text: reply };
     } catch (e) {
       return {
-        text: '⚠️ Не удалось связаться с Groq. Проверь интернет и ключ. (' + e.message + ')',
+        text: '⚠️ Не удалось связаться с прокси SynX. Проверь интернет и адрес воркера. (' + e.message + ')',
         error: true
       };
     }
@@ -1137,33 +1120,6 @@ textarea#input::placeholder{color:var(--muted)}
       sel.appendChild(opt);
     }
     sel.value = state.model;
-  }
-
-  async function refreshModels(){
-    if (!state.key) {
-      alert('Сначала вставь ключ Groq — без него список моделей не загрузить.');
-      return;
-    }
-    try {
-      var res = await fetch(GROQ_MODELS_URL, {
-        headers: { 'Authorization': 'Bearer ' + state.key }
-      });
-      if (!res.ok) {
-        alert('Не удалось получить список моделей (код ' + res.status + '). Оставляю стандартный набор.');
-        return;
-      }
-      var data = await res.json();
-      var ids = (data.data || [])
-        .map(function(m){ return m.id; })
-        .filter(function(id){ return id && !/whisper|tts|guard|embed/i.test(id); })
-        .sort();
-      if (ids.length) {
-        fillModels(ids);
-        alert('Загружено моделей: ' + ids.length + '. Выбери нужную и сохрани.');
-      }
-    } catch (e) {
-      alert('Не удалось связаться с Groq. Проверь интернет и ключ.');
-    }
   }
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1513,7 +1469,6 @@ textarea#input::placeholder{color:var(--muted)}
   });
 
   function openModal(){
-    $('keyInput').value = state.key;
     $('nameInput').value = state.userName;
     fillModels(DEFAULT_MODELS);
     $('modal').classList.add('open');
@@ -1524,17 +1479,12 @@ textarea#input::placeholder{color:var(--muted)}
     if (e.target === this) this.classList.remove('open');
   });
   $('saveModal').addEventListener('click', function(){
-    state.key = $('keyInput').value.trim();
     state.model = $('modelSelect').value || DEFAULT_MODEL;
     var nm = $('nameInput').value.trim();
     state.userName = nm || 'Александр';
     save();
     renderAll();
     $('modal').classList.remove('open');
-  });
-  $('refreshModels').addEventListener('click', function(e){
-    e.preventDefault();
-    refreshModels();
   });
 
   $('burger').addEventListener('click', function(){
