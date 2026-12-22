@@ -1131,7 +1131,7 @@ textarea#input::placeholder{color:var(--muted)}
     sel.value = state.model;
   }
 
-  /* ---------------- VOICE MODE + NEURAL TTS ---------------- */
+  /* ---------------- VOICE MODE + JARVIS-STYLE TTS ---------------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var voiceOpen = false;
   var voiceWantsListen = false;
@@ -1142,6 +1142,7 @@ textarea#input::placeholder{color:var(--muted)}
   var voiceReqId = 0;
   var availableVoices = [];
   var currentAudio = null;
+  var currentAbort = null;
   var speechSeq = 0;
 
   function loadVoices(){
@@ -1204,15 +1205,15 @@ textarea#input::placeholder{color:var(--muted)}
   function splitForSpeech(clean){
     var chunks = [];
     var rest = clean;
-    while (rest.length > 180) {
+    while (rest.length > 150) {
       var cut = Math.max(
-        rest.lastIndexOf('. ', 180),
-        rest.lastIndexOf('! ', 180),
-        rest.lastIndexOf('? ', 180),
-        rest.lastIndexOf(', ', 180)
+        rest.lastIndexOf('. ', 150),
+        rest.lastIndexOf('! ', 150),
+        rest.lastIndexOf('? ', 150),
+        rest.lastIndexOf(', ', 150)
       );
-      if (cut < 60) cut = rest.lastIndexOf(' ', 180);
-      if (cut < 40) cut = 180;
+      if (cut < 55) cut = rest.lastIndexOf(' ', 150);
+      if (cut < 40) cut = 150;
       chunks.push(rest.slice(0, cut + 1).trim());
       rest = rest.slice(cut + 1).trim();
     }
@@ -1222,6 +1223,10 @@ textarea#input::placeholder{color:var(--muted)}
 
   function stopSpeaking(){
     speechSeq++;
+    if (currentAbort) {
+      try { currentAbort.abort(); } catch (e) {}
+      currentAbort = null;
+    }
     if (currentAudio) {
       try { currentAudio.pause(); currentAudio.src = ''; } catch (e) {}
       currentAudio = null;
@@ -1240,8 +1245,8 @@ textarea#input::placeholder{color:var(--muted)}
       var u = new SpeechSynthesisUtterance(chunks[i++]);
       u.lang = 'ru-RU';
       if (voice) u.voice = voice;
-      u.rate = 1.0;
-      u.pitch = 1.0;
+      u.rate = 0.95;
+      u.pitch = 0.88;
       u.onend = next;
       u.onerror = next;
       speechSynthesis.speak(u);
@@ -1249,7 +1254,7 @@ textarea#input::placeholder{color:var(--muted)}
     next();
   }
 
-  function speakText(text, done){
+  async function speakText(text, done){
     stopSpeaking();
     var mySeq = ++speechSeq;
     var clean = cleanForSpeech(text);
@@ -1259,7 +1264,7 @@ textarea#input::placeholder{color:var(--muted)}
 
     var index = 0;
 
-    function playChunk(){
+    async function playNextChunk(){
       if (mySeq !== speechSeq) return;
       if (index >= chunks.length) {
         if (done) done();
@@ -1267,66 +1272,47 @@ textarea#input::placeholder{color:var(--muted)}
       }
 
       var chunk = chunks[index];
-      var providers = [
-        'https://api.streamelements.com/kappa/v2/speech?voice=ru-RU-Wavenet-B&text=' + encodeURIComponent(chunk),
-        'https://text.pollinations.ai/' + encodeURIComponent(chunk) + '?model=openai-audio&voice=nova',
-        'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q=' + encodeURIComponent(chunk)
-      ];
-      var pIndex = 0;
 
-      function tryProvider(){
+      try {
+        currentAbort = new AbortController();
+        var res = await fetch(SYNX_PROXY_URL + 'tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: chunk }),
+          signal: currentAbort.signal
+        });
+
         if (mySeq !== speechSeq) return;
-        if (pIndex >= providers.length) {
-          speakWithBrowser(chunks, index, mySeq, done);
-          return;
-        }
+        if (!res.ok) throw new Error('TTS HTTP ' + res.status);
 
-        var url = providers[pIndex++];
-        var audio = new Audio();
-        audio.preload = 'auto';
+        var blob = await res.blob();
+        if (!blob || blob.size < 400) throw new Error('TTS empty audio');
+
+        var audioUrl = URL.createObjectURL(blob);
+        var audio = new Audio(audioUrl);
         currentAudio = audio;
 
-        var failed = false;
-        var timer = setTimeout(function(){
-          if (failed) return;
-          failed = true;
-          try { audio.pause(); } catch (e) {}
-          tryProvider();
-        }, 7000);
-
-        function clearAndFail(){
-          if (failed) return;
-          failed = true;
-          clearTimeout(timer);
-          try { audio.pause(); } catch (e) {}
-          tryProvider();
-        }
-
-        audio.onplaying = function(){ clearTimeout(timer); };
-        audio.oncanplaythrough = function(){ clearTimeout(timer); };
         audio.onended = function(){
-          clearTimeout(timer);
+          URL.revokeObjectURL(audioUrl);
           if (mySeq !== speechSeq) return;
           index++;
-          playChunk();
+          playNextChunk();
         };
-        audio.onerror = clearAndFail;
 
-        audio.src = url;
-        try {
-          var p = audio.play();
-          if (p && p.then) {
-            p.then(function(){ clearTimeout(timer); }).catch(clearAndFail);
-          }
-        } catch (e) {
-          clearAndFail();
-        }
+        audio.onerror = function(){
+          URL.revokeObjectURL(audioUrl);
+          if (mySeq !== speechSeq) return;
+          speakWithBrowser(chunks, index, mySeq, done);
+        };
+
+        await audio.play();
+      } catch (e) {
+        if (mySeq !== speechSeq) return;
+        speakWithBrowser(chunks, index, mySeq, done);
       }
-
-      tryProvider();
     }
 
-    playChunk();
+    playNextChunk();
   }
 
   function stopVoiceListening(){
