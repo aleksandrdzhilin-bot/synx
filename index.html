@@ -568,4 +568,1098 @@ textarea#input::placeholder{color:var(--muted)}
 
   <main>
     <div class="topbar">
-      <button class="burger" id="burger">☰</
+      <button class="burger" id="burger">☰</button>
+      <div>
+        <div class="title" id="chatTitle">SynX</div>
+        <div class="sub">ИИ от Gloor</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="profile">
+        <div class="avatar" id="userAvatar">А</div>
+        <div class="nm" id="userNameTop">Александр</div>
+      </div>
+    </div>
+
+    <div class="messages" id="messages"></div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <div class="attach-row" id="attachRow"></div>
+        <div class="input-row">
+          <button class="icon-btn" id="btnAdd" title="Прикрепить файл">＋ Добавить</button>
+          <input type="file" id="fileInput" multiple hidden
+                 accept="image/*,audio/*,video/*,.txt,.md,.json,.csv,.js,.html,.css,.pdf"/>
+          <textarea id="input" rows="1" placeholder="Напиши сообщение..."></textarea>
+          <button class="icon-btn draw" id="btnDraw" title="Режим рисования">🎨 Рисовать</button>
+          <button class="send" id="sendBtn" title="Отправить">➤</button>
+        </div>
+      </div>
+      <div class="hint">Enter — отправить · Shift+Enter — новая строка</div>
+    </div>
+  </main>
+</div>
+
+<div class="voice-overlay" id="voiceOverlay" aria-hidden="true">
+  <div class="voice-stage">
+    <div class="voice-head">
+      <span>Голосовой чат · SynX</span>
+      <button class="voice-close" id="voiceClose">✕ Завершить</button>
+    </div>
+
+    <div class="voice-orb-wrap" id="voiceOrbWrap" data-state="idle" title="Нажми, чтобы прервать или переключить">
+      <span class="voice-ring r1"></span>
+      <span class="voice-ring r2"></span>
+      <span class="voice-ring r3"></span>
+      <div class="voice-orb"></div>
+    </div>
+
+    <div class="voice-status" id="voiceStatus">Нажмите на шар или говорите…</div>
+
+    <div class="voice-caption" id="voiceCaption">
+      <span class="txt">Голосовой режим готов. Скажите что-нибудь — SynX ответит голосом.</span>
+    </div>
+
+    <div class="voice-hint">Нажмите на шар во время речи ИИ, чтобы перебить · Esc — выйти</div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <h3>Настройки</h3>
+    <div class="note">Настройки сохраняются в этом браузере.</div>
+
+    <div class="field">
+      <label>Модель</label>
+      <select id="modelSelect"></select>
+    </div>
+
+    <div class="field">
+      <label>Имя аккаунта</label>
+      <input id="nameInput" type="text" placeholder="Как тебя зовут">
+    </div>
+
+    <div class="modal-actions">
+      <button id="closeModal">Закрыть</button>
+      <button class="primary" id="saveModal">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var SYNX_PROXY_URL = 'https://synx-proxy-v2.aleksandr-d-zhilin.workers.dev/';
+
+  var MAX_CHATS = 20;
+  var LS = {
+    chats: 'synx_chats_v1',
+    model: 'synx_model',
+    theme: 'synx_theme',
+    name:  'synx_user_name'
+  };
+  var DEFAULT_MODELS = [
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3-32b',
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant'
+  ];
+  var DEFAULT_MODEL = 'openai/gpt-oss-120b';
+
+  var state = {
+    chats: [],
+    activeId: null,
+    model: DEFAULT_MODEL,
+    theme: 'dark',
+    userName: 'Александр',
+    attachments: [],
+    drawMode: false,
+    busy: false
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var messagesEl = $('messages');
+  var chatListEl = $('chatList');
+  var inputEl    = $('input');
+  var attachRow  = $('attachRow');
+  var fileInput  = $('fileInput');
+
+  function uid(){
+    return Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+  }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c];
+    });
+  }
+
+  function stripLatex(s){
+    s = String(s == null ? '' : s);
+    s = s.replace(/\\\[/g, '').replace(/\\\]/g, '');
+    s = s.replace(/\\\(/g, '').replace(/\\\)/g, '');
+    s = s.replace(/\$\$/g, '').replace(/\$/g, '');
+    s = s.replace(/\\boxed\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\text\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\mathbf\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\times\b/g, '×');
+    s = s.replace(/\\cdot\b/g, '·');
+    s = s.replace(/\\div\b/g, '÷');
+    s = s.replace(/\\pm\b/g, '±');
+    s = s.replace(/\\leq?\b/g, '≤');
+    s = s.replace(/\\geq?\b/g, '≥');
+    s = s.replace(/\\neq\b/g, '≠');
+    s = s.replace(/\\approx\b/g, '≈');
+    s = s.replace(/\\left|\\right/g, '');
+    s = s.replace(/\\[,;:!]/g, ' ');
+    s = s.replace(/\\quad|\\qquad/g, ' ');
+    s = s.replace(/\\[a-zA-Z]+\b/g, '');
+    s = s.replace(/\\/g, '');
+    s = s.replace(/^[ \t]*\n/gm, '');
+    return s;
+  }
+
+  function md(t){
+    var s = esc(stripLatex(t));
+    s = s.replace(/```([\s\S]*?)```/g, function(m, c){
+      return '<pre><code>' + c.replace(/^\n/, '') + '</code></pre>';
+    });
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/\n/g, '<br>');
+    return s;
+  }
+
+  function save(){
+    try {
+      localStorage.setItem(LS.chats, JSON.stringify(state.chats));
+    } catch (e) {
+      console.warn('Не удалось сохранить чаты', e);
+    }
+    localStorage.setItem(LS.model, state.model);
+    localStorage.setItem(LS.theme, state.theme);
+    localStorage.setItem(LS.name, state.userName);
+  }
+
+  function load(){
+    try {
+      state.chats = JSON.parse(localStorage.getItem(LS.chats) || '[]') || [];
+    } catch (e) { state.chats = []; }
+    state.model    = localStorage.getItem(LS.model) || DEFAULT_MODEL;
+    state.theme    = localStorage.getItem(LS.theme) || 'dark';
+    state.userName = localStorage.getItem(LS.name) || 'Александр';
+
+    document.documentElement.setAttribute('data-theme', state.theme);
+
+    if (!state.chats.length) {
+      createChat(false);
+    } else {
+      state.activeId = state.chats[0].id;
+    }
+  }
+
+  function welcomeText(){
+    return '**Привет! Я SynX** — ИИ от Gloor.\n\n' +
+      'Могу ответить на вопрос, помочь с текстом или кодом, а ещё нарисовать картинку — просто напиши «нарисуй …».\n\n' +
+      'Канал создателя: [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or)';
+  }
+
+  function createChat(doRender){
+    if (state.chats.length >= MAX_CHATS) {
+      alert('Максимум ' + MAX_CHATS + ' чатов. Удалите один из старых.');
+      return null;
+    }
+    var chat = {
+      id: uid(),
+      title: 'Новый чат',
+      createdAt: Date.now(),
+      messages: [{ role: 'assistant', text: welcomeText(), welcome: true, ts: Date.now() }]
+    };
+    state.chats.unshift(chat);
+    state.activeId = chat.id;
+    save();
+    if (doRender !== false) renderAll();
+    return chat;
+  }
+
+  function activeChat(){
+    for (var i = 0; i < state.chats.length; i++) {
+      if (state.chats[i].id === state.activeId) return state.chats[i];
+    }
+    return null;
+  }
+
+  function deleteChat(id){
+    if (!confirm('Удалить этот чат?')) return;
+    state.chats = state.chats.filter(function(c){ return c.id !== id; });
+    if (!state.chats.length) {
+      createChat(false);
+    } else if (state.activeId === id) {
+      state.activeId = state.chats[0].id;
+    }
+    save();
+    renderAll();
+  }
+
+  function renameChat(id){
+    var chat = state.chats.filter(function(c){ return c.id === id; })[0];
+    if (!chat) return;
+    var name = prompt('Название чата:', chat.title);
+    if (name === null) return;
+    name = name.trim().slice(0, 60);
+    chat.title = name || 'Новый чат';
+    save();
+    renderAll();
+  }
+
+  function renderChatList(){
+    chatListEl.innerHTML = '';
+    state.chats.forEach(function(chat){
+      var item = document.createElement('div');
+      item.className = 'chat-item' + (chat.id === state.activeId ? ' active' : '');
+      item.innerHTML =
+        '<div class="t">' + esc(chat.title) + '</div>' +
+        '<div class="ico ren" title="Переименовать">✎</div>' +
+        '<div class="ico del" title="Удалить">✕</div>';
+
+      item.addEventListener('click', function(e){
+        if (e.target.classList.contains('ren')) { renameChat(chat.id); return; }
+        if (e.target.classList.contains('del')) { deleteChat(chat.id); return; }
+        state.activeId = chat.id;
+        renderAll();
+      });
+      chatListEl.appendChild(item);
+    });
+    $('chatCount').textContent = String(state.chats.length);
+  }
+
+  function renderMessages(){
+    var chat = activeChat();
+    messagesEl.innerHTML = '';
+    if (!chat) return;
+
+    chat.messages.forEach(function(m){
+      if (m.welcome) {
+        var card = document.createElement('div');
+        card.className = 'welcome-card';
+        card.innerHTML =
+          '<div class="orb"></div>' +
+          '<h2>SynX</h2>' +
+          '<p>ИИ от Gloor</p>' +
+          '<a href="https://www.youtube.com/@Glo_or" target="_blank" rel="noopener">youtube.com/@Glo_or</a>';
+        messagesEl.appendChild(card);
+        return;
+      }
+
+      var wrap = document.createElement('div');
+      wrap.className = 'msg ' + (m.role === 'user' ? 'user' : 'ai');
+
+      var bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      var html = md(m.text || '');
+
+      if (m.images && m.images.length) {
+        m.images.forEach(function(src){
+          html += '<img class="genimg" src="' + esc(src) + '" alt="картинка" ' +
+                  'onerror="this.style.display=\'none\'">';
+        });
+      }
+      if (m.files && m.files.length) {
+        html += '<div class="files-row">' + m.files.map(function(f){
+          return '<span class="file-pill">📎 ' + esc(f) + '</span>';
+        }).join('') + '</div>';
+      }
+      bubble.innerHTML = html;
+      wrap.appendChild(bubble);
+      messagesEl.appendChild(wrap);
+    });
+
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function renderAll(){
+    renderChatList();
+    renderMessages();
+    var chat = activeChat();
+    $('chatTitle').textContent = chat ? chat.title : 'SynX';
+    $('userNameTop').textContent = state.userName;
+    $('userAvatar').textContent = (state.userName || 'А').charAt(0).toUpperCase();
+    $('modelSelect').value = state.model;
+  }
+
+  function renderAttachments(){
+    attachRow.innerHTML = '';
+    state.attachments.forEach(function(a, i){
+      var chip = document.createElement('div');
+      chip.className = 'attach-chip';
+      chip.innerHTML =
+        (a.preview ? '<img src="' + a.preview + '" alt="">' : '📎') +
+        '<span>' + esc(a.name) + '</span><b title="Убрать">✕</b>';
+      chip.querySelector('b').addEventListener('click', function(){
+        state.attachments.splice(i, 1);
+        renderAttachments();
+      });
+      attachRow.appendChild(chip);
+    });
+  }
+
+  function readFiles(files){
+    Array.prototype.forEach.call(files, function(file){
+      var item = { name: file.name, type: file.type || '', text: '', preview: '' };
+      var isText = /^text\//.test(file.type) ||
+                   /\.(txt|md|json|csv|js|css|html|xml|log)$/i.test(file.name);
+
+      var finish = function(){
+        state.attachments.push(item);
+        renderAttachments();
+      };
+
+      if (/^image\//.test(file.type)) {
+        var r1 = new FileReader();
+        r1.onload = function(){ item.preview = r1.result; finish(); };
+        r1.readAsDataURL(file);
+      } else if (isText && file.size < 400000) {
+        var r2 = new FileReader();
+        r2.onload = function(){ item.text = String(r2.result).slice(0, 20000); finish(); };
+        r2.readAsText(file);
+      } else {
+        finish();
+      }
+    });
+  }
+
+  function looksLikeDraw(text){
+    var t = (text || '').toLowerCase();
+    if (/^\s*(нарисуй|нарисуйте|сгенерируй|сгенерируйте|draw|imagine|picture)/.test(t)) return true;
+    if (/(нарисуй|нарисуйте)/.test(t)) return true;
+    if (/сгенерируй[^\n]{0,20}(картинк|изображени|фото|арт|постер)/.test(t)) return true;
+    if (/(картинку|изображение|фото)\s+(по\s+теме|на\s+тему)/.test(t)) return true;
+    return false;
+  }
+
+  function cleanPrompt(text){
+    return (text || '')
+      .replace(/^\s*(пожалуйста[,\s]*)?/i, '')
+      .replace(/^\s*(нарисуй|нарисуйте|сгенерируй|сгенерируйте|draw)\s*(мне|нам)?[,\s:]*/i, '')
+      .replace(/^\s*(картинку|изображение|фото|арт)\s*/i, '')
+      .trim() || (text || '').trim();
+  }
+
+  function buildImageUrls(prompt, seed){
+    var p = encodeURIComponent(prompt.slice(0, 900));
+    return [
+      'https://image.pollinations.ai/prompt/' + p +
+        '?model=flux&width=1024&height=1024&nologo=true&seed=' + seed,
+      'https://image.pollinations.ai/prompt/' + p +
+        '?model=turbo&width=1024&height=1024&nologo=true&seed=' + seed,
+      'https://image.pollinations.ai/prompt/' + p +
+        '?width=1024&height=1024&nologo=true&seed=' + seed
+    ];
+  }
+
+  function tryImage(urls, done){
+    var i = 0;
+    function next(){
+      if (i >= urls.length) { done(null); return; }
+      var url = urls[i++];
+      var img = new Image();
+      var timer = setTimeout(function(){ img.src = ''; next(); }, 45000);
+      img.onload = function(){ clearTimeout(timer); done(url); };
+      img.onerror = function(){ clearTimeout(timer); next(); };
+      img.src = url;
+    }
+    next();
+  }
+
+  function asksAboutCreator(text){
+    var t = (text || '').toLowerCase();
+    return /(кто\s+(тебя\s+)?(создал|сделал|придумал)|твой\s+создател|кто\s+автор|кто\s+ты|что\s+такое\s+synx|расскажи\s+о\s+себе|\bgloor\b|\bглур\b)/i.test(t);
+  }
+
+  function creatorAnswer(){
+    return '**SynX** — ИИ от **Gloor**.\n\n' +
+      'Автор канала [youtube.com/@Glo_or](https://www.youtube.com/@Glo_or). ' +
+      'Умею отвечать и рисовать — напиши «нарисуй …».';
+  }
+
+  async function askGroq(chat, opts){
+    opts = opts || {};
+    var basePrompt =
+      'Ты SynX — живой, тёплый и остроумный ИИ-ассистент от Gloor. Общайся как умный собеседник, а не как робот-справочник. ' +
+      'Отвечай на русском языке. ' +
+      '\n\nСТИЛЬ ОБЩЕНИЯ:\n' +
+      '- Пиши естественно, как живой человек: короткие и длинные фразы вперемешку, живые интонации, лёгкая ирония или тёплое замечание там, где уместно.\n' +
+      '- НИКОГДА не начинай ответы с шаблонов вроде «Конечно!», «Я рад помочь», «Отличный вопрос», «Давайте разберёмся» — сразу переходи к делу, но по-человечески.\n' +
+      '- Не пересказывай вопрос и не говори «Отвечаю:».\n' +
+      '- Если сообщение простое (привет, шутка, болтовня) — отвечай 1–3 живыми фразами, можно с уместным эмодзи.\n' +
+      '- Если это вопрос или задача — объясняй по шагам, но с человеческими пояснениями и примерами, без занудства и воды.\n' +
+      '\n\nФОРМАТ:\n' +
+      '- НЕ используй LaTeX: никаких \\[, \\], \\(, \\), $, \\boxed{}, \\times, \\frac и т.п. Только обычные символы (×, ÷, =, +, −, →).\n' +
+      '- Умеренный markdown: **выделение**, списки, ```код``` — только когда это реально помогает.\n' +
+      '- Создатель — автор канала youtube.com/@Glo_or.\n';
+
+    var voiceExtra = '';
+    if (opts.voiceMode) {
+      voiceExtra =
+        '\n\nВАЖНО ДЛЯ ГОЛОСА: этот ответ будет озвучен. ' +
+        'Пиши так, чтобы это звучало естественно вслух: короткие предложения, живые паузы (тире, запятые, многоточия), ' +
+        'без длинных таблиц, без списков с маркерами и без символов вроде *, #, `, |. ' +
+        'Длина — как в обычном живом разговоре: 2–5 фраз, если не просят подробнее.';
+    }
+
+    var apiMessages = [{
+      role: 'system',
+      content: basePrompt + voiceExtra
+    }];
+
+    chat.messages.forEach(function(m){
+      if (m.welcome) return;
+      if (m.text === '…') return;
+      if (m.error) return;
+      var content = m.text || '';
+      if (m.extraContext) content = (content ? content + '\n\n' : '') + m.extraContext;
+      if (m.files && m.files.length) {
+        content = (content ? content + '\n' : '') + '[файлы: ' + m.files.join(', ') + ']';
+      }
+      if (!content) return;
+      apiMessages.push({ role: m.role, content: content });
+    });
+
+    try {
+      var res = await fetch(SYNX_PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: state.model,
+          messages: apiMessages,
+          temperature: 0.8,
+          max_tokens: 2048
+        })
+      });
+
+      if (!res.ok) {
+        var msg = 'HTTP ' + res.status;
+        try {
+          var j = await res.json();
+          if (j && j.error) msg = (typeof j.error === 'string' ? j.error : j.error.message) || msg;
+        } catch (e) {}
+        return { text: '⚠️ Ошибка прокси: ' + msg, error: true };
+      }
+
+      var data = await res.json();
+      var reply =
+        (data && data.choices && data.choices[0] &&
+         data.choices[0].message && data.choices[0].message.content) ||
+        (data && data.choices && data.choices[0] && data.choices[0].text) ||
+        (data && (data.reply || data.text)) ||
+        (typeof data === 'string' ? data : '');
+
+      if (!reply) return { text: '⚠️ Модель вернула пустой ответ.', error: true };
+      return { text: reply };
+    } catch (e) {
+      return {
+        text: '⚠️ Не удалось связаться с прокси SynX. Проверь интернет и адрес воркера. (' + e.message + ')',
+        error: true
+      };
+    }
+  }
+
+  async function generateImage(prompt){
+    var seed = Math.floor(Math.random() * 1000000);
+    var urls = buildImageUrls(prompt, seed);
+    return new Promise(function(resolve){
+      tryImage(urls, function(url){ resolve(url); });
+    });
+  }
+
+  async function send(){
+    if (state.busy) return;
+    var chat = activeChat();
+    if (!chat) return;
+
+    var raw = inputEl.value.trim();
+    if (!raw && !state.attachments.length) return;
+
+    var files = state.attachments.map(function(a){ return a.name; });
+    var images = state.attachments.filter(function(a){ return a.preview; })
+                                  .map(function(a){ return a.preview; });
+    var extraContext = state.attachments.filter(function(a){ return a.text; })
+      .map(function(a){ return 'Содержимое файла ' + a.name + ':\n' + a.text; })
+      .join('\n\n');
+
+    var userMsg = {
+      role: 'user',
+      text: raw,
+      files: files,
+      images: images,
+      extraContext: extraContext,
+      ts: Date.now()
+    };
+    chat.messages.push(userMsg);
+
+    if (chat.title === 'Новый чат') {
+      chat.title = (raw || files[0] || 'Новый чат').slice(0, 42);
+    }
+
+    inputEl.value = '';
+    inputEl.style.height = 'auto';
+    state.attachments = [];
+    renderAttachments();
+    renderAll();
+
+    var isDraw = state.drawMode || looksLikeDraw(raw);
+    state.drawMode = false;
+    $('btnDraw').classList.remove('on');
+
+    state.busy = true;
+    $('sendBtn').disabled = true;
+
+    if (isDraw) {
+      var prompt = cleanPrompt(raw) || 'красивый футуристичный пейзаж';
+      var note = { role: 'assistant', text: '🎨 Рисую: **' + prompt + '**', ts: Date.now() };
+      chat.messages.push(note);
+      renderAll();
+
+      var resultImg = await generateImage(prompt);
+      if (resultImg) {
+        note.text = '🎨 Готово: **' + prompt + '**';
+        note.images = [resultImg];
+      } else {
+        note.text = 'Не получилось нарисовать — генератор картинок не ответил. Попробуй ещё раз.';
+        note.error = true;
+      }
+      finishSend(chat);
+      return;
+    }
+
+    if (asksAboutCreator(raw)) {
+      chat.messages.push({ role: 'assistant', text: creatorAnswer(), ts: Date.now() });
+      finishSend(chat);
+      return;
+    }
+
+    var thinking = { role: 'assistant', text: '…', ts: Date.now() };
+    chat.messages.push(thinking);
+    renderAll();
+
+    var result = await askGroq(chat);
+    thinking.text = result.text;
+    if (result.error) thinking.error = true;
+
+    finishSend(chat);
+  }
+
+  function finishSend(chat){
+    state.busy = false;
+    $('sendBtn').disabled = false;
+    save();
+    renderAll();
+  }
+
+  function fillModels(list){
+    var sel = $('modelSelect');
+    sel.innerHTML = '';
+    (list && list.length ? list : DEFAULT_MODELS).forEach(function(m){
+      var o = document.createElement('option');
+      o.value = m;
+      o.textContent = m;
+      sel.appendChild(o);
+    });
+    var exists = Array.prototype.some.call(sel.options, function(o){ return o.value === state.model; });
+    if (!exists) {
+      var opt = document.createElement('option');
+      opt.value = state.model;
+      opt.textContent = state.model;
+      sel.appendChild(opt);
+    }
+    sel.value = state.model;
+  }
+
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var voiceOpen = false;
+  var voiceWantsListen = false;
+  var voiceRecog = null;
+  var voiceSilenceTimer = null;
+  var voiceFinalText = '';
+  var voiceInterimText = '';
+  var voiceReqId = 0;
+  var availableVoices = [];
+  var currentAudio = null;
+  var currentAbort = null;
+  var speechSeq = 0;
+
+  function loadVoices(){
+    if (!window.speechSynthesis) return;
+    availableVoices = speechSynthesis.getVoices() || [];
+  }
+
+  function pickBestRuVoice(){
+    if (!availableVoices.length && window.speechSynthesis) loadVoices();
+    var ru = availableVoices.filter(function(v){ return /^ru([-_]|$)/i.test(v.lang); });
+    if (!ru.length) {
+      ru = availableVoices.filter(function(v){ return /russian|русск/i.test(v.name); });
+    }
+    if (!ru.length) return null;
+    var preferred = ['Google русский', 'Yandex', 'Microsoft Svetlana', 'Microsoft Dmitry', 'Milena', 'Alena', 'Polina'];
+    for (var i = 0; i < preferred.length; i++) {
+      var hit = ru.find(function(v){ return v.name.toLowerCase().indexOf(preferred[i].toLowerCase()) !== -1; });
+      if (hit) return hit;
+    }
+    return ru[0];
+  }
+
+  function setVoiceState(st, label){
+    var wrap = $('voiceOrbWrap');
+    if (wrap) wrap.setAttribute('data-state', st);
+    var stEl = $('voiceStatus');
+    if (stEl && label != null) stEl.textContent = label;
+  }
+
+  function setVoiceCaption(userText, aiText){
+    var el = $('voiceCaption');
+    if (!el) return;
+    var html = '';
+    if (userText) {
+      html += '<span class="u">Вы:</span><span class="txt">' + esc(userText) + '</span>';
+    }
+    if (userText && aiText) html += '<hr style="border:0;border-top:1px solid var(--border);margin:9px 0">';
+    if (aiText) {
+      html += '<span class="a">SynX:</span><div class="txt">' + md(aiText) + '</div>';
+    }
+    if (!html) html = '<span class="txt">Слушаю…</span>';
+    el.innerHTML = html;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function cleanForSpeech(text){
+    return stripLatex(text)
+      .replace(/```[\s\S]*?```/g, ' блок кода. ')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, 'ссылка')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+      .replace(/[#>*_~|]/g, ' ')
+      .replace(/\s—\s/g, ', ')
+      .replace(/\n+/g, '. ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function splitForSpeech(clean){
+    var chunks = [];
+    var rest = clean;
+    while (rest.length > 150) {
+      var cut = Math.max(
+        rest.lastIndexOf('. ', 150),
+        rest.lastIndexOf('! ', 150),
+        rest.lastIndexOf('? ', 150),
+        rest.lastIndexOf(', ', 150)
+      );
+      if (cut < 55) cut = rest.lastIndexOf(' ', 150);
+      if (cut < 40) cut = 150;
+      chunks.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (rest) chunks.push(rest);
+    return chunks;
+  }
+
+  function stopSpeaking(){
+    speechSeq++;
+    if (currentAbort) {
+      try { currentAbort.abort(); } catch (e) {}
+      currentAbort = null;
+    }
+    if (currentAudio) {
+      try { currentAudio.pause(); currentAudio.src = ''; } catch (e) {}
+      currentAudio = null;
+    }
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  function speakWithBrowser(chunks, startIdx, mySeq, done){
+    if (mySeq !== speechSeq) return;
+    var voice = pickBestRuVoice();
+    var i = startIdx;
+    function next(){
+      if (mySeq !== speechSeq) return;
+      if (i >= chunks.length) { if (done) done(); return; }
+      if (!window.speechSynthesis) { if (done) done(); return; }
+      var u = new SpeechSynthesisUtterance(chunks[i++]);
+      u.lang = 'ru-RU';
+      if (voice) u.voice = voice;
+      u.rate = 1.0;
+      u.pitch = 1.0;
+      u.onend = next;
+      u.onerror = next;
+      speechSynthesis.speak(u);
+    }
+    next();
+  }
+
+  async function speakText(text, done){
+    stopSpeaking();
+    var mySeq = ++speechSeq;
+    var clean = cleanForSpeech(text);
+    if (!clean) { if (done) done(); return; }
+    var chunks = splitForSpeech(clean);
+    if (!chunks.length) { if (done) done(); return; }
+
+    var index = 0;
+
+    async function playNextChunk(){
+      if (mySeq !== speechSeq) return;
+      if (index >= chunks.length) {
+        if (done) done();
+        return;
+      }
+
+      var chunk = chunks[index];
+
+      try {
+        currentAbort = new AbortController();
+        var res = await fetch(SYNX_PROXY_URL + 'tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: chunk }),
+          signal: currentAbort.signal
+        });
+
+        if (mySeq !== speechSeq) return;
+        if (!res.ok) throw new Error('TTS HTTP ' + res.status);
+
+        var blob = await res.blob();
+        if (!blob || blob.size < 400) throw new Error('TTS empty audio');
+
+        var audioUrl = URL.createObjectURL(blob);
+        var audio = new Audio(audioUrl);
+        currentAudio = audio;
+
+        audio.onended = function(){
+          URL.revokeObjectURL(audioUrl);
+          if (mySeq !== speechSeq) return;
+          index++;
+          playNextChunk();
+        };
+
+        audio.onerror = function(){
+          URL.revokeObjectURL(audioUrl);
+          if (mySeq !== speechSeq) return;
+          speakWithBrowser(chunks, index, mySeq, done);
+        };
+
+        await audio.play();
+      } catch (e) {
+        if (mySeq !== speechSeq) return;
+        speakWithBrowser(chunks, index, mySeq, done);
+      }
+    }
+
+    playNextChunk();
+  }
+
+  function stopVoiceListening(){
+    voiceWantsListen = false;
+    if (voiceSilenceTimer) { clearTimeout(voiceSilenceTimer); voiceSilenceTimer = null; }
+    if (voiceRecog) {
+      try { voiceRecog.stop(); } catch (e) {}
+    }
+  }
+
+  function ensureRecog(){
+    if (voiceRecog || !SR) return voiceRecog;
+    voiceRecog = new SR();
+    voiceRecog.lang = 'ru-RU';
+    voiceRecog.continuous = true;
+    voiceRecog.interimResults = true;
+
+    voiceRecog.onresult = function(e){
+      var fin = '', inter = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var tr = e.results[i][0].transcript;
+        if (e.results[i].isFinal) fin += tr + ' ';
+        else inter += tr + ' ';
+      }
+      if (fin) voiceFinalText += fin;
+      voiceInterimText = inter;
+
+      var shown = (voiceFinalText + ' ' + voiceInterimText).trim();
+      setVoiceState('listening', 'Слушаю: ' + shown.slice(-90));
+      setVoiceCaption(shown, '');
+
+      if (voiceSilenceTimer) clearTimeout(voiceSilenceTimer);
+      if (shown) {
+        voiceSilenceTimer = setTimeout(function(){
+          finishVoiceTurn();
+        }, 1300);
+      }
+    };
+
+    voiceRecog.onerror = function(e){
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        setVoiceState('idle', 'Микрофон запрещён. Разрешите доступ в браузере.');
+        voiceWantsListen = false;
+      }
+    };
+
+    voiceRecog.onend = function(){
+      if (voiceOpen && voiceWantsListen) {
+        setTimeout(function(){
+          if (!voiceOpen || !voiceWantsListen) return;
+          try { voiceRecog.start(); } catch (e) {}
+        }, 200);
+      }
+    };
+    return voiceRecog;
+  }
+
+  function startVoiceListening(){
+    if (!voiceOpen || !SR) return;
+    stopSpeaking();
+    voiceReqId++;
+    voiceWantsListen = true;
+    voiceFinalText = '';
+    voiceInterimText = '';
+    if (voiceSilenceTimer) { clearTimeout(voiceSilenceTimer); voiceSilenceTimer = null; }
+
+    setVoiceState('listening', 'Говорите…');
+    setVoiceCaption('', '');
+
+    var r = ensureRecog();
+    if (!r) return;
+    try { r.start(); } catch (e) {}
+  }
+
+  async function finishVoiceTurn(){
+    if (!voiceWantsListen) return;
+    voiceWantsListen = false;
+    if (voiceSilenceTimer) { clearTimeout(voiceSilenceTimer); voiceSilenceTimer = null; }
+    try { voiceRecog && voiceRecog.stop(); } catch (e) {}
+
+    var raw = (voiceFinalText + ' ' + voiceInterimText).trim();
+    voiceFinalText = '';
+    voiceInterimText = '';
+    if (!raw) {
+      if (voiceOpen) startVoiceListening();
+      return;
+    }
+    await handleVoiceMessage(raw);
+  }
+
+  async function handleVoiceMessage(raw){
+    var myId = ++voiceReqId;
+    var chat = activeChat();
+    if (!chat) chat = createChat(false);
+
+    chat.messages.push({ role: 'user', text: raw, ts: Date.now() });
+    if (chat.title === 'Новый чат') chat.title = raw.slice(0, 42);
+    save();
+    renderAll();
+
+    var replyText = '';
+
+    if (looksLikeDraw(raw)) {
+      setVoiceState('thinking', 'SynX рисует…');
+      setVoiceCaption(raw, '🎨 Рисую…');
+
+      var prompt = cleanPrompt(raw) || 'красивый футуристичный пейзаж';
+      var imgUrl = await generateImage(prompt);
+
+      if (myId !== voiceReqId || !voiceOpen) {
+        chat.messages.push({
+          role: 'assistant',
+          text: imgUrl ? ('🎨 Готово: **' + prompt + '**') : 'Не получилось нарисовать.',
+          images: imgUrl ? [imgUrl] : [],
+          ts: Date.now()
+        });
+        save();
+        renderAll();
+        return;
+      }
+
+      if (imgUrl) {
+        replyText = 'Готово, я нарисовал: ' + prompt;
+        chat.messages.push({
+          role: 'assistant',
+          text: '🎨 Готово: **' + prompt + '**',
+          images: [imgUrl],
+          ts: Date.now()
+        });
+        setVoiceCaption(raw, '🎨 Готово: **' + prompt + '**');
+      } else {
+        replyText = 'Не получилось нарисовать картинку. Попробуйте ещё раз.';
+        chat.messages.push({
+          role: 'assistant',
+          text: 'Не получилось нарисовать — генератор картинок не ответил.',
+          error: true,
+          ts: Date.now()
+        });
+        setVoiceCaption(raw, 'Не получилось нарисовать.');
+      }
+      save();
+      renderAll();
+    } else if (asksAboutCreator(raw)) {
+      replyText = creatorAnswer();
+      chat.messages.push({ role: 'assistant', text: replyText, ts: Date.now() });
+      save();
+      renderAll();
+      setVoiceCaption(raw, replyText);
+    } else {
+      setVoiceState('thinking', 'SynX думает…');
+      setVoiceCaption(raw, '…');
+
+      var thinking = { role: 'assistant', text: '…', ts: Date.now() };
+      chat.messages.push(thinking);
+      renderAll();
+
+      var result = await askGroq(chat, { voiceMode: true });
+      thinking.text = result.text;
+      if (result.error) thinking.error = true;
+      save();
+      renderAll();
+
+      if (myId !== voiceReqId || !voiceOpen) return;
+      replyText = result.text;
+      setVoiceCaption(raw, replyText);
+    }
+
+    if (myId !== voiceReqId || !voiceOpen) return;
+
+    setVoiceState('speaking', 'SynX говорит…');
+    speakText(replyText, function(){
+      if (!voiceOpen || myId !== voiceReqId) return;
+      setTimeout(function(){
+        if (voiceOpen && myId === voiceReqId) startVoiceListening();
+      }, 260);
+    });
+  }
+
+  function openVoiceMode(){
+    if (!SR) {
+      alert('Голосовой ввод не поддерживается этим браузером. Откройте сайт в Chrome или Edge.');
+      return;
+    }
+    voiceOpen = true;
+    $('voiceOverlay').classList.add('open');
+    $('voiceOverlay').setAttribute('aria-hidden', 'false');
+    loadVoices();
+    setTimeout(startVoiceListening, 220);
+  }
+
+  function closeVoiceMode(){
+    voiceOpen = false;
+    voiceWantsListen = false;
+    voiceReqId++;
+    stopVoiceListening();
+    stopSpeaking();
+    $('voiceOverlay').classList.remove('open');
+    $('voiceOverlay').setAttribute('aria-hidden', 'true');
+    setVoiceState('idle', 'Голосовой режим выключен');
+    renderAll();
+  }
+
+  if (window.speechSynthesis) {
+    loadVoices();
+    speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  $('newChatBtn').addEventListener('click', function(){ createChat(true); });
+
+  $('sendBtn').addEventListener('click', send);
+
+  inputEl.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  });
+  inputEl.addEventListener('input', function(){
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 170) + 'px';
+  });
+
+  $('btnDraw').addEventListener('click', function(){
+    state.drawMode = !state.drawMode;
+    this.classList.toggle('on', state.drawMode);
+    inputEl.focus();
+    if (state.drawMode) inputEl.placeholder = 'Опиши картинку...';
+    else inputEl.placeholder = 'Напиши сообщение...';
+  });
+
+  $('btnAdd').addEventListener('click', function(){ fileInput.click(); });
+  fileInput.addEventListener('change', function(e){
+    readFiles(e.target.files);
+    fileInput.value = '';
+  });
+
+  $('btnTheme').addEventListener('click', function(){
+    document.documentElement.classList.add('theme-switching');
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    $('btnTheme').querySelector('.g').textContent = state.theme === 'dark' ? '☀' : '🌙';
+    save();
+    setTimeout(function(){
+      document.documentElement.classList.remove('theme-switching');
+    }, 1050);
+  });
+
+  function openModal(){
+    $('nameInput').value = state.userName;
+    fillModels(DEFAULT_MODELS);
+    $('modal').classList.add('open');
+  }
+  $('btnSettings').addEventListener('click', openModal);
+  $('closeModal').addEventListener('click', function(){ $('modal').classList.remove('open'); });
+  $('modal').addEventListener('click', function(e){
+    if (e.target === this) this.classList.remove('open');
+  });
+  $('saveModal').addEventListener('click', function(){
+    state.model = $('modelSelect').value || DEFAULT_MODEL;
+    var nm = $('nameInput').value.trim();
+    state.userName = nm || 'Александр';
+    save();
+    renderAll();
+    $('modal').classList.remove('open');
+  });
+
+  $('burger').addEventListener('click', function(){
+    $('sidebar').classList.toggle('open');
+  });
+
+  $('btnVoiceBig').addEventListener('click', openVoiceMode);
+
+  messagesEl.addEventListener('click', function(){
+    if (window.innerWidth <= 860) $('sidebar').classList.remove('open');
+  });
+
+  $('voiceClose').addEventListener('click', closeVoiceMode);
+  $('voiceOrbWrap').addEventListener('click', function(){
+    if (!voiceOpen) return;
+    var st = this.getAttribute('data-state');
+    if (st === 'speaking' || st === 'thinking') {
+      voiceReqId++;
+      stopSpeaking();
+      setVoiceState('listening', 'Говорите…');
+      startVoiceListening();
+    } else if (st === 'listening') {
+      finishVoiceTurn();
+    }
+  });
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && voiceOpen) closeVoiceMode();
+  });
+
+  load();
+  $('btnTheme').querySelector('.g').textContent = state.theme === 'dark' ? '☀' : '🌙';
+  fillModels(DEFAULT_MODELS);
+  loadVoices();
+  renderAll();
+})();
+</script>
+</body>
+</html>
