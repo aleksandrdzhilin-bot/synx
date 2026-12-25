@@ -1188,6 +1188,7 @@ textarea#input::placeholder{color:var(--muted)}
   var voiceReqId = 0;
   var availableVoices = [];
   var currentAudio = null;
+  var prefetchedAudio = null;
   var currentAbort = null;
   var speechSeq = 0;
 
@@ -1252,31 +1253,42 @@ textarea#input::placeholder{color:var(--muted)}
   function splitForSpeech(clean){
     var chunks = [];
     var rest = clean;
-    while (rest.length > 150) {
-      var cut = Math.max(
-        rest.lastIndexOf('. ', 150),
-        rest.lastIndexOf('! ', 150),
-        rest.lastIndexOf('? ', 150),
-        rest.lastIndexOf(', ', 150)
-      );
-      if (cut < 55) cut = rest.lastIndexOf(' ', 150);
-      if (cut < 40) cut = 150;
+    while (rest.length) {
+      var maxLen = chunks.length === 0 ? 70 : 120;
+      if (rest.length <= maxLen) {
+        chunks.push(rest);
+        break;
+      }
+      var slice = rest.slice(0, maxLen);
+      var cut = -1;
+      var m = slice.match(/.*[.!?…](?=\s|$)/);
+      if (m && m[0].length >= 20) {
+        cut = m[0].length;
+      } else {
+        cut = slice.lastIndexOf(', ');
+        if (cut < 30) cut = slice.lastIndexOf(' — ');
+        if (cut < 30) cut = slice.lastIndexOf(' ');
+        if (cut < 20) cut = maxLen;
+      }
       chunks.push(rest.slice(0, cut + 1).trim());
       rest = rest.slice(cut + 1).trim();
     }
-    if (rest) chunks.push(rest);
-    return chunks;
+    return chunks.filter(Boolean);
   }
 
   function stopSpeaking(){
     speechSeq++;
-    if (currentAbort) {
-      try { currentAbort.abort(); } catch (e) {}
-      currentAbort = null;
+    if (prefetchedAudio) {
+      try { prefetchedAudio.pause(); prefetchedAudio.src = ''; } catch (e) {}
+      prefetchedAudio = null;
     }
     if (currentAudio) {
       try { currentAudio.pause(); currentAudio.src = ''; } catch (e) {}
       currentAudio = null;
+    }
+    if (currentAbort) {
+      try { currentAbort.abort(); } catch (e) {}
+      currentAbort = null;
     }
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
   }
@@ -1301,6 +1313,15 @@ textarea#input::placeholder{color:var(--muted)}
     next();
   }
 
+  function makeTtsAudio(text){
+    var url = SYNX_PROXY_URL + 'tts?text=' + encodeURIComponent(text);
+    var a = new Audio();
+    a.preload = 'auto';
+    a.src = url;
+    try { a.load(); } catch (e) {}
+    return a;
+  }
+
   async function speakText(text, done){
     stopSpeaking();
     var mySeq = ++speechSeq;
@@ -1309,57 +1330,65 @@ textarea#input::placeholder{color:var(--muted)}
     var chunks = splitForSpeech(clean);
     if (!chunks.length) { if (done) done(); return; }
 
+    var firstAudio = makeTtsAudio(chunks[0]);
+    if (chunks.length > 1) {
+      prefetchedAudio = makeTtsAudio(chunks[1]);
+    }
+
     var index = 0;
 
-    async function playNextChunk(){
+    function playCurrent(audio, i){
       if (mySeq !== speechSeq) return;
-      if (index >= chunks.length) {
-        if (done) done();
-        return;
-      }
+      currentAudio = audio;
 
-      var chunk = chunks[index];
+      audio.onended = function(){
+        if (mySeq !== speechSeq) return;
+        if (currentAudio === audio) currentAudio = null;
 
-      try {
-        currentAbort = new AbortController();
-        var res = await fetch(SYNX_PROXY_URL + 'tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: chunk }),
-          signal: currentAbort.signal
+        index++;
+        if (index >= chunks.length) {
+          if (done) done();
+          return;
+        }
+
+        var next;
+        if (index === 1 && prefetchedAudio) {
+          next = prefetchedAudio;
+          prefetchedAudio = null;
+        } else {
+          next = makeTtsAudio(chunks[index]);
+        }
+
+        if (index + 1 < chunks.length) {
+          prefetchedAudio = makeTtsAudio(chunks[index + 1]);
+        }
+
+        playCurrent(next, index);
+      };
+
+      audio.onerror = function(){
+        if (mySeq !== speechSeq) return;
+        if (prefetchedAudio) {
+          try { prefetchedAudio.pause(); prefetchedAudio.src = ''; } catch (e) {}
+          prefetchedAudio = null;
+        }
+        speakWithBrowser(chunks, i, mySeq, done);
+      };
+
+      var p = audio.play();
+      if (p && p.catch) {
+        p.catch(function(){
+          if (mySeq !== speechSeq) return;
+          if (prefetchedAudio) {
+            try { prefetchedAudio.pause(); prefetchedAudio.src = ''; } catch (e) {}
+            prefetchedAudio = null;
+          }
+          speakWithBrowser(chunks, i, mySeq, done);
         });
-
-        if (mySeq !== speechSeq) return;
-        if (!res.ok) throw new Error('TTS HTTP ' + res.status);
-
-        var blob = await res.blob();
-        if (!blob || blob.size < 400) throw new Error('TTS empty audio');
-
-        var audioUrl = URL.createObjectURL(blob);
-        var audio = new Audio(audioUrl);
-        currentAudio = audio;
-
-        audio.onended = function(){
-          URL.revokeObjectURL(audioUrl);
-          if (mySeq !== speechSeq) return;
-          index++;
-          playNextChunk();
-        };
-
-        audio.onerror = function(){
-          URL.revokeObjectURL(audioUrl);
-          if (mySeq !== speechSeq) return;
-          speakWithBrowser(chunks, index, mySeq, done);
-        };
-
-        await audio.play();
-      } catch (e) {
-        if (mySeq !== speechSeq) return;
-        speakWithBrowser(chunks, index, mySeq, done);
       }
     }
 
-    playNextChunk();
+    playCurrent(firstAudio, 0);
   }
 
   function stopVoiceListening(){
